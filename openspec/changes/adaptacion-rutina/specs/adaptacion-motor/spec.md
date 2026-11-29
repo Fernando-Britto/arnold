@@ -244,9 +244,8 @@ Dada la misma entrada (historial + prescripción + parámetros) **MUST** produci
 
 El motor **MUST** documentar en su contrato/JSDoc las exclusiones de `research.md` §3.13 (menores de 18,
 mayores de 60–65 sin evaluación, embarazo, lesión no rehabilitada, condición cardiovascular no controlada) como
-**límite de aplicabilidad**, y **MUST NOT** validar edad ni lesiones en ejecución. `POBLACION_EDAD_MIN`,
-`POBLACION_EDAD_MAX` y `POBLACION_REQUIERE_NIVEL_EXPLICITO` quedan como parámetros de configuración, no como
-filtros.
+**límite de aplicabilidad**, y **MUST NOT** validar edad ni lesiones en ejecución. Las exclusiones se documentan
+en el contrato y en `research.md` §3.13; **no** son parámetros de configuración (el motor no las lee).
 
 #### Scenario: El motor no valida población
 
@@ -276,13 +275,16 @@ su fuente en `research.md`, **MUST NOT** ser una constante derivada de la eviden
 | `INCREMENTO_PCT_MAX` | 10 | §3.7 (ACSM 2009) | % |
 | `RIR_DESFASE_GLOBAL` | +1 (desactivable) | §3.6 (Halperin 2022) | reps |
 | `RIR_SERIE_DE_LECTURA` | "última serie" | §3.6 (Halperin 2022) | selector |
-| `RIR_VENTANA_TENDENCIA` | pendiente de Fernando | §3.2 (Robinson 2024) | sesiones |
-| `RIR_OBJETIVO_FUERZA` | 2–3 | §3.2 (práctica) | RIR |
-| `RIR_OBJETIVO_HIPERTROFIA` | 1–2 | §3.2 (práctica) | RIR |
+| `RIR_VENTANA_TENDENCIA` | 3 | sin respaldo (Robinson 2024 da la dirección, no el número) | sesiones |
 | `USAR_RIR_COMO_SENAL` | true | ingeniería (Hickmott respalda viabilidad, no la elección) | bool |
 | `DESCARGA_FACTOR_CARGA` | 0.9 | heredado de D-59, sin respaldo en `research.md` | factor |
 | `META_POR_DEFECTO` | solo ACSM (null) | proposal §S2 | enum/null |
 | `NIVEL_POR_DEFECTO` | `BASICO` | proposal §S2 | enum |
+
+**Solo documentados (no son parámetros del módulo)**: `POBLACION_EDAD_MIN`, `POBLACION_EDAD_MAX`,
+`POBLACION_REQUIERE_NIVEL_EXPLICITO`, `RANGO_REPS_FUERZA`, `RANGO_REPS_HIPERTROFIA`, `RIR_OBJETIVO_FUERZA` y
+`RIR_OBJETIVO_HIPERTROFIA` quedan como referencia en `research.md` §3.7 y §3.13. El motor no los lee en este
+change, así que no entran al módulo (design).
 
 ## Acceptance Criteria
 
@@ -297,7 +299,7 @@ su fuente en `research.md`, **MUST NOT** ser una constante derivada de la eviden
 - **AC-594**: La promesa de grilla aplica a las subidas; la descarga redondea a múltiplos absolutos del paso y puede dar un peso no usado.
 - **AC-595**: Toda sugerencia incluye un `motivo` legible, distinto por tipo.
 - **AC-596**: El motor es puro y determinista: sin base, sin reloj, misma entrada → misma salida.
-- **AC-598**: El motor documenta las exclusiones de población (§3.13) como límite y no valida edad ni lesiones.
+- **AC-598**: El motor documenta las exclusiones de población (§3.13) como límite y no valida edad ni lesiones; no hay parámetros de configuración de población.
 - **AC-599**: Todo umbral numérico es un parámetro configurable con default y fuente, sobrescribible sin tocar código; cada parámetro declarado tiene un consumidor en el esquema de decisión y las claves de `PARAMETROS_POR_DEFECTO`, `FUENTES_PARAMETROS` y `CONSUMIDORES_PARAMETROS` coinciden exactamente.
 
 ## Trazabilidad
