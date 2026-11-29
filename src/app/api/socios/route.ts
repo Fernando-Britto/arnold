@@ -105,8 +105,12 @@ export async function GET(request: NextRequest) {
   }
 
   // La búsqueda por DNI la usa también el Instructor (N1); la de nombre, solo cobro.
-  const allowedRoles = dni ? ALLOWED_ROLES : SEARCH_ALLOWED_ROLES;
-  if (!user.rol || !allowedRoles.includes(user.rol)) {
+  const permitido = user.rol
+    ? dni
+      ? ALLOWED_ROLES.includes(user.rol)
+      : SEARCH_ALLOWED_ROLES.includes(user.rol)
+    : false;
+  if (!permitido) {
     return NextResponse.json(
       {
         code: "FORBIDDEN",
