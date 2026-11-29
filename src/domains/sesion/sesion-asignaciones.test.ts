@@ -124,20 +124,10 @@ describe("iniciarSesion: reservas que no aplican y fallback", () => {
     });
   });
 
-  it("si el recálculo falla, la sesión se crea igual y se loguea", async () => {
-    const prisma = await mocks();
-    const log = jest.spyOn(console, "error").mockImplementation(() => {});
-    mockCalcular.mockRejectedValue(new Error("motor roto"));
+  it("al iniciar no reserva el próximo ejercicio (no recalcula)", async () => {
+    await iniciar();
 
-    const resultado = await iniciar();
-
-    expect(resultado.sesion).toBeDefined();
-    expect(prisma.sesionDeEntrenamiento.create).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith(
-      "[ASIGNACION][sesion]",
-      expect.objectContaining({ socioId: "socio-1", tipo: "error-no-contenido" })
-    );
-    log.mockRestore();
+    expect(mockCalcular).not.toHaveBeenCalled();
   });
 
   it("sin los modelos nuevos (D-103) se comporta como siempre", async () => {
@@ -240,18 +230,5 @@ describe("recalcularTrasSesion: los timeouts van por deps (D-110)", () => {
 
     expect(mockCalcular).toHaveBeenCalledTimes(1);
     expect(mockCalcular.mock.calls[0]).toHaveLength(1);
-  });
-
-  it("iniciarSesion propaga los timeouts hasta la orquestación", async () => {
-    await iniciarSesion({
-      socioId: "socio-1",
-      rutinaAsignadaId: "ra-1",
-      ahora: AHORA,
-      timeouts: { calculoMs: 7000, maxWaitMs: 3000 },
-    });
-
-    expect(mockCalcular).toHaveBeenCalledWith(expect.any(Object), {
-      timeouts: { calculoMs: 7000, maxWaitMs: 3000 },
-    });
   });
 });

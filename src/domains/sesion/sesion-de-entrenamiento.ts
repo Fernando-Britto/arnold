@@ -331,15 +331,8 @@ export async function iniciarSesion(input: IniciarSesionInput): Promise<SesionIn
     return creada;
   });
 
-  if (tieneAsignaciones) {
-    await recalcularTrasSesion({
-      socioId: input.socioId,
-      ahora,
-      momento: "INICIO_RUTINA",
-      excluirEjercicioIds: [],
-      ...(input.timeouts ? { timeouts: input.timeouts } : {}),
-    });
-  }
+  // No se reserva el próximo ejercicio al iniciar: esa reserva bloqueaba la máquina a otros
+  // socios mientras el socio seguía en el ejercicio actual. Se reserva al completar cada ejercicio.
 
   const { ultimasVeces, sugerencias, records } = await seguimientoDeEjercicios({
     socioId: input.socioId,
