@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useSyncExternalStore, useState } from "react";
 
 const AVISO_EMAIL =
   "Si el email está registrado, te enviamos un link para recuperar tu contraseña.";
@@ -8,9 +8,21 @@ const AVISO_EMAIL =
 const input =
   "w-full rounded-lg border border-border px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-brand";
 
+function suscribirAlUrl(callback: () => void) {
+  window.addEventListener("popstate", callback);
+  return () => window.removeEventListener("popstate", callback);
+}
+
+function leerToken(): string | null {
+  return new URLSearchParams(window.location.search).get("token");
+}
+
+function leerTokenEnServidor(): string | null {
+  return null;
+}
+
 export default function RecuperarPasswordPage() {
-  const [token, setToken] = useState<string | null>(null);
-  const [listo, setListo] = useState(false);
+  const token = useSyncExternalStore(suscribirAlUrl, leerToken, leerTokenEnServidor);
 
   const [email, setEmail] = useState("");
   const [nueva, setNueva] = useState("");
@@ -18,11 +30,6 @@ export default function RecuperarPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    setToken(new URLSearchParams(window.location.search).get("token"));
-    setListo(true);
-  }, []);
 
   async function handleSolicitar(e: React.FormEvent) {
     e.preventDefault();
@@ -82,8 +89,6 @@ export default function RecuperarPasswordPage() {
       setLoading(false);
     }
   }
-
-  if (!listo) return null;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-surface-hover px-4">
