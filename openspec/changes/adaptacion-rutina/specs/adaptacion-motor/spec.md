@@ -18,28 +18,39 @@ solo cuando la meta lo justifica; la descarga reactiva de D-59 se conserva.
 
 ## Requirements
 
-### Requirement: Criterio primario por repeticiones de sobra (ACSM)
+### Requirement: Cumplimiento como base y repeticiones de sobra como escala
 
-El motor **MUST** decidir la subida de carga por las **repeticiones realizadas contra el objetivo** de la
-prescripción actual, no por un booleano `cumplida`. Cuando la última sesión juzgable del ejercicio logra entre
-`REPS_SOBRANTES_PARA_SUBIR` (1) y su tope (2) repeticiones **por encima** del objetivo, el motor **MUST**
-proponer una subida dentro de `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]` (2 %–10 %) de la carga actual.
+El motor **MUST** subir la carga cuando el socio **cumple exactamente** el objetivo de repeticiones: eso sube
+**un paso** de la grilla (base heredada de D-59, parámetro `SUBIR_PASO_POR_CUMPLIMIENTO`, default activo). No es
+una regla derivada de la evidencia: es el comportamiento que el sistema ya tenía y se conserva para que el caso
+habitual siga progresando (D-144).
 
-Lograr exactamente el objetivo (sin sobra) **MUST** dar `mantener`, igual que no cumplirlo. Tres o más
-repeticiones de sobra **MUST** quedar topadas en `INCREMENTO_PCT_MAX`.
+Cuando la última sesión juzgable logra **1 o 2 repeticiones por encima** del objetivo, el motor **MUST** escalar
+la subida dentro de `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]` con el **piso de un paso**: 1 repetición de sobra
+da el mínimo del rango (que en cargas chicas se resuelve en un paso) y 2 dan un porcentaje mayor dentro del rango.
+Con **3 o más** repeticiones de sobra, el porcentaje **MUST** quedar topado en `INCREMENTO_PCT_MAX`.
 
-#### Scenario: Una repetición de sobra sube al mínimo
+Por debajo del objetivo, el motor **MUST NOT** subir: mantiene o descarga según la racha de fallos de D-59.
+
+#### Scenario: Cumplir exactamente sube un paso
+
+- GIVEN un ejercicio cuya última sesión registra exactamente 8 repeticiones contra objetivo 8
+- WHEN el motor evalúa
+- THEN propone `subir` con una carga de `última + 1 × paso`
+- AND el motivo declara que cumplió lo prescrito (criterio heredado de D-59)
+
+#### Scenario: Una repetición de sobra sube al mínimo del rango
 
 - GIVEN un ejercicio con objetivo de 8 repeticiones y la última sesión registra 9 en todas las series pedidas
 - WHEN el motor evalúa la sugerencia
-- THEN propone `subir` con un incremento igual a `INCREMENTO_PCT_MIN` de la carga actual
+- THEN propone `subir` con `INCREMENTO_PCT_MIN` de la carga actual, con piso de un paso
 - AND el motivo menciona las repeticiones de sobra
 
 #### Scenario: Dos repeticiones de sobra suben dentro del rango
 
 - GIVEN un ejercicio con objetivo de 8 repeticiones y la última sesión registra 10 en todas las series
 - WHEN el motor evalúa
-- THEN propone `subir` con un incremento dentro de `[2 %, 10 %]`
+- THEN propone `subir` con un incremento dentro de `[2 %, 10 %]`, mayor que el de una sola repetición de sobra
 
 #### Scenario: Tres o más repeticiones de sobra quedan topadas
 
@@ -47,17 +58,17 @@ repeticiones de sobra **MUST** quedar topadas en `INCREMENTO_PCT_MAX`.
 - WHEN el motor evalúa
 - THEN propone `subir` topado en `INCREMENTO_PCT_MAX` (10 %)
 
-#### Scenario: Objetivo cumplido sin sobra mantiene
-
-- GIVEN un ejercicio cuya última sesión registra exactamente 8 repeticiones contra objetivo 8
-- WHEN el motor evalúa
-- THEN propone `mantener` (sin subida)
-
-#### Scenario: Objetivo no cumplido mantiene
+#### Scenario: No cumplir mantiene o descarga
 
 - GIVEN un ejercicio cuya última sesión registra 7 repeticiones contra objetivo 8
 - WHEN el motor evalúa
-- THEN propone `mantener` con el motivo de intentos restantes
+- THEN no sube: mantiene o descarga según la racha de fallos de D-59
+
+#### Scenario: La base se puede apagar
+
+- GIVEN `SUBIR_PASO_POR_CUMPLIMIENTO` desactivado y una sesión que cumple exactamente el objetivo
+- WHEN el motor evalúa
+- THEN no sube por cumplimiento; solo una repetición de sobra habilita la subida
 
 ### Requirement: RIR como señal blanda sobre ventana
 
@@ -259,6 +270,7 @@ su fuente en `research.md`, **MUST NOT** ser una constante derivada de la eviden
 
 | Parámetro | Default | Fuente (`research.md`) | Tipo |
 |---|---|---|---|
+| `SUBIR_PASO_POR_CUMPLIMIENTO` | true | **heredado de D-59**, sin respaldo directo en `research.md` | bool |
 | `REPS_SOBRANTES_PARA_SUBIR` | 1–2 | §3.7 (ACSM 2009) | rango de sobra |
 | `INCREMENTO_PCT_MIN` | 2 | §3.7 (ACSM 2009) | % |
 | `INCREMENTO_PCT_MAX` | 10 | §3.7 (ACSM 2009) | % |
@@ -279,7 +291,7 @@ su fuente en `research.md`, **MUST NOT** ser una constante derivada de la eviden
 
 ## Acceptance Criteria
 
-- **AC-586**: La subida se dispara por 1–2 repeticiones de sobra y queda dentro de `[2 %, 10 %]`; cumplir sin sobra o no cumplir da `mantener`.
+- **AC-586**: Cumplir exactamente el objetivo sube un paso (`SUBIR_PASO_POR_CUMPLIMIENTO`, base D-59); 1 repetición de sobra da el mínimo del rango con piso de un paso; 2 quedan dentro de `[2 %, 10 %]`; no cumplir no sube.
 - **AC-587**: Tres o más repeticiones de sobra quedan topadas en el 10 %.
 - **AC-588**: El RIR se lee solo en la última serie y nunca es gatillo de una sola sesión; se evalúa como tendencia sobre `RIR_VENTANA_TENDENCIA` y solo desplaza el porcentaje dentro del rango: no anula ni dispara una subida.
 - **AC-589**: `RIR_DESFASE_GLOBAL` se aplica a la última serie y es desactivable.
@@ -297,7 +309,7 @@ su fuente en `research.md`, **MUST NOT** ser una constante derivada de la eviden
 
 | Requirement | Escenarios | AC |
 |---|---|---|
-| Criterio primario por repeticiones de sobra (ACSM) | 1 sobra, 2 sobras, 3+ topadas, sin sobra, no cumplida | AC-586, AC-587 |
+| Cumplimiento como base y sobra como escala | exacto sube un paso, 1 sobra, 2 sobras, 3+ topadas, no cumplir, base apagada | AC-586, AC-587 |
 | RIR como señal blanda sobre ventana | desplaza al extremo alto, desplaza al extremo bajo, no anula ni dispara, sesión única, última serie, desfase | AC-588, AC-589 |
 | La meta condiciona el RIR | null, fuerza, hipertrofia, flag off | AC-590 |
 | Descarga reactiva intacta | 3 fallos, 2 fallos, acierto corta racha | AC-591 |

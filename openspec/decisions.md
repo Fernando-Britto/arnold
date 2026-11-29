@@ -1889,7 +1889,7 @@ alternativas se descartaron y qué quedó pendiente. El plan dice *qué* se hace
   la macro antes de validar el micro).
 - **Dónde**: `openspec/changes/adaptacion-rutina/explore.md` §7; `proposal.md`; slices S1 y S2.
 
-### D-137 · Criterio primario de progresión en S1: regla ACSM con el RIR como modulador
+### D-137 · Criterio primario de progresión en S1: regla ACSM con el RIR como modulador — **enmendada por [D-144](#d-144--el-cumplimiento-de-d-59-es-la-base-y-la-sobra-acsm-escala)**
 - **Origen**: Fernando (2026-11-18), change `adaptacion-rutina` (`proposal.md`, decisión (a)).
 - **Contexto**: ACSM 2009 (abstract verificado) fija una regla condicional, no una tasa por nivel: subir la carga
   **2–10 %** cuando la persona logra **1–2 repeticiones por encima** de las deseadas. El motor actual expone
@@ -2024,6 +2024,30 @@ alternativas se descartaron y qué quedó pendiente. El plan dice *qué* se hace
   meso** (mete una migración y la capa meso en un change que ya venía grande); **C. carga prescrita por socio
   aprobada en cada sesión** (inoperable: la sugerencia ya es automática).
 - **Dónde**: `proposal.md`; `diferido/README.md`; pendiente P-74.
+
+### D-144 · El cumplimiento de D-59 es la base y la sobra ACSM escala
+- **Origen**: Fernando (2026-11-29), con el hallazgo de la revisión de specs de `adaptacion-rutina`.
+- **Contexto**: hoy `sugerirProximaCarga` sube `+incrementoKg` cuando `ultima.cumplida`
+  (`src/domains/sesion/progresion-ejercicio.ts:147-151`), y la pantalla precarga las repeticiones prescritas
+  (`src/components/home-socio/ejecucion-rutina.tsx:147,189`), así que registrar exactamente lo prescrito es el
+  caso habitual. El spec de D-137 daba `mantener` cuando el socio lograba exactamente el objetivo y, con
+  `meta = null`, el RIR no se lee: quien registra lo prescrito dejaría de progresar. Con pasos de 2,5 kg, el 2 %
+  recién supera un paso a partir de 125 kg, así que la ganancia del criterio por sobra es mínima frente a la
+  regresión.
+- **Decisión**: **enmienda parcial de D-137**. La base es el **cumplimiento de D-59**: cumplir exactamente el
+  objetivo sube **un paso** (criterio **heredado**, sin respaldo directo en `research.md`; parámetro
+  `SUBIR_PASO_POR_CUMPLIMIENTO`, default activo). Las **repeticiones de sobra** (ACSM) escalan la subida dentro
+  de `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]` con el **piso de un paso**; 3 o más quedan topadas en el máximo.
+  Fallos y descarga reactiva de D-59 **sin cambios**.
+- **Consecuencia**: el caso común sigue progresando; el RIR sigue sin usarse en producción (`meta = null`); los
+  textos de motivo cambian y los tests que los asertan se actualizan a propósito; `SUBIR_PASO_POR_CUMPLIMIENTO`
+  permite volver a ACSM puro apagando la base.
+- **Por qué**: conserva el comportamiento actual en el caso habitual, usa la evidencia donde aporta y no cambia
+  la pantalla de ejecución.
+- **Alternativas descartadas**: **A. ACSM puro** (exigiría pedir una última serie al máximo en la pantalla; fuera
+  de alcance y nadie progresa mientras tanto); **C. leer el RIR en producción como sustituto de la sobra**
+  (contradice D-138 y apoya la regla en un dato ruidoso).
+- **Dónde**: `proposal.md`; `specs/adaptacion-motor/spec.md`; `specs/progresion-sesion/spec.md`.
 
 ---
 

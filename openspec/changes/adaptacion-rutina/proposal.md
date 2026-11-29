@@ -81,8 +81,9 @@ y la meta/nivel persistidos se aplazan al change posterior `adaptacion-plan` (D-
 - Entrada: historial sintético por ejercicio (series con carga, repeticiones realizadas, RIR y tipo) y la
   prescripción actual (series y repeticiones objetivo).
 - Salida: `SugerenciaAdaptacion { tipo, carga, repeticiones, motivo, parametrosUsados }`.
-- **Criterio primario (D-137)**: si el socio hizo 1–2 repeticiones por encima del objetivo, sube entre
-  `INCREMENTO_PCT_MIN` y `INCREMENTO_PCT_MAX`; si no, mantiene.
+- **Criterio (D-137, enmendado por D-144)**: cumplir exactamente el objetivo sube **un paso** (base heredada de
+  D-59, `SUBIR_PASO_POR_CUMPLIMIENTO`); 1–2 repeticiones de sobra escalan la subida dentro de
+  `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]` con piso de un paso; 3 o más quedan topadas. No cumplir no sube.
 - **RIR (D-137)**: señal blanda sobre `RIR_VENTANA_TENDENCIA` sesiones, leída en la última serie
   (`RIR_SERIE_DE_LECTURA`), con desfase global opcional (`RIR_DESFASE_GLOBAL`). **Desplaza el porcentaje dentro
   del rango**: RIR bajo sostenido → extremo bajo; RIR alto sostenido → extremo alto. Nunca anula ni dispara una
@@ -118,8 +119,9 @@ y la meta/nivel persistidos se aplazan al change posterior `adaptacion-plan` (D-
 
 **Vigentes**
 - **D-136** (redefinida): dos slices, S1 motor puro y S2 integración.
-- **D-137**: regla ACSM como criterio primario; el RIR desplaza el porcentaje dentro del rango, nunca anula ni
-  dispara una subida.
+- **D-137** (enmendada por D-144): el cumplimiento de D-59 es la base (un paso) y la sobra ACSM escala; el RIR
+  desplaza el porcentaje dentro del rango, nunca anula ni dispara una subida.
+- **D-144**: cumplimiento exacto como base y sobra como escala; texto de motivo nuevo.
 - **D-138**: la meta entra como parámetro; en producción `meta = null` (solo ACSM), sin persistencia.
 - **D-141**: incremento por grilla a partir de `incrementoSugerido`.
 - **D-143**: reencuadre; propuestas y aprobación van a `adaptacion-plan`.
@@ -133,8 +135,9 @@ y la meta/nivel persistidos se aplazan al change posterior `adaptacion-plan` (D-
 
 ### S1 (motor puro — historiales sintéticos, sin base)
 
-- `npm test -- progresion-adaptacion` pasa con los casos ACSM: 1–2 reps de sobra → subida dentro de
-  `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]`; reps cumplidas sin sobra → mantener.
+- `npm test -- progresion-adaptacion` pasa con los casos de D-144: cumplir exacto → sube un paso; 1 sobra → mínimo
+  del rango con piso de un paso; 2 sobras → dentro de `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]`; 3+ → tope; con
+  `SUBIR_PASO_POR_CUMPLIMIENTO` apagado y sin sobra → `mantener`.
 - Test de grilla (D-141): la carga propuesta es `última + k × paso`, con `k = max(1, redondeo(% × última / paso))`,
   y nunca queda fuera de la grilla del socio.
 - Test de carga liviana (D-141): 20 kg con paso 2,5 y 2 % elegido → propone 22,5 kg (12,5 %, sobre el tope) y el
@@ -150,9 +153,12 @@ y la meta/nivel persistidos se aplazan al change posterior `adaptacion-plan` (D-
 
 - La sugerencia de la sesión sale del motor nuevo: un historial donde el socio hizo una repetición de sobra
   produce una subida porcentual, no un +2,5 kg fijo.
+- Regresión (D-144): un socio que registra exactamente lo prescrito sigue recibiendo `subir` con un paso, nunca
+  `mantener`.
 - Test de contrato: la respuesta de `GET /api/sesiones?enCurso=1` mantiene las claves `sugerencias` y
   `ultimasVeces` con la misma forma; solo cambia el contenido de `motivo` cuando corresponde.
-- Test de lectura ampliada: `leerSesion` devuelve las repeticiones realizadas y el RIR de la última serie.
+- Test de lectura ampliada: `leerSesion` devuelve, por cada sesión de la ventana, las repeticiones por serie de
+  trabajo y el RIR de la última serie de trabajo.
 - Test de regresión (D-59): la descarga reactiva se comporta igual que antes (3 fallos → −10 %).
 - `npm test`, `npx tsc --noEmit`, `npm run lint` y `npm run build` verdes.
 
@@ -166,6 +172,7 @@ y la meta/nivel persistidos se aplazan al change posterior `adaptacion-plan` (D-
 | **R4 · S2 toca `sesion-de-entrenamiento.ts`**, que tiene cambios paralelos de Fernando (asignación, auth). | Conflicto de merge o commitear trabajo ajeno. | Alta | Alinear `dev` con `feat/adaptacion-rutina` antes de S2; no tocar archivos fuera de `openspec/` mientras el proceso paralelo siga activo. |
 | **R5 · Compatibilidad del contrato que consume el front**: la pantalla de ejecución, el resumen y la tarjeta del Home leen `Sugerencia`. | Romper la sesión o el Home al cambiar la forma. | Media | Mantener `{ tipo, carga, motivo }`; test de contrato sobre `GET/POST /api/sesiones`; el `motivo` es texto, no estructura. |
 | **R6 · Regresión de la descarga de D-59**: el motor nuevo reemplaza parte del criterio y puede alterar la racha de fallos. | Descargas que no ocurren o que ocurren antes. | Media | Mantener la lógica de `rachaDeFallos` y `cargaDescargada`; test de regresión dedicado antes de tocar el criterio. |
+| **R7 · Regresión de progresión para quien registra lo prescrito**: con el criterio ACSM puro, cumplir exactamente daba `mantener` y, con `meta = null`, el RIR no se lee; el caso habitual (la pantalla precarga lo prescrito) dejaría de progresar. | El socio deja de subir carga: regresión frente a D-59. | Alta | D-144: cumplir exacto sube un paso (`SUBIR_PASO_POR_CUMPLIMIENTO`) y la sobra ACSM escala. Test de regresión en S2 (AC-608). |
 
 ## Dependencias
 

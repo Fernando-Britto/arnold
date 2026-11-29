@@ -25,7 +25,15 @@ capacidad nueva en lugar de un `MODIFIED` sobre un heading inexistente.
 
 `seguimientoDeEjercicios` (`src/domains/sesion/sesion-de-entrenamiento.ts:891-929`) **MUST** obtener la
 sugerencia de cada ejercicio del motor de adaptación micro (S1). **MUST NOT** mantener un criterio propio en
-paralelo ni duplicar la regla ACSM.
+paralelo ni duplicar la regla ACSM. La sugerencia **MUST** conservar la progresión de quien registra exactamente
+lo prescrito (D-144): cumplir no puede dar `mantener`.
+
+#### Scenario: Quien registra exactamente lo prescrito sigue progresando
+
+- GIVEN un historial donde el socio registró exactamente las repeticiones prescritas en todas las series
+- WHEN la sesión pide la sugerencia
+- THEN la sugerencia es `subir` con un paso de grilla, como hoy (D-59 heredado por D-144)
+- AND no queda en `mantener`
 
 #### Scenario: Una repetición de sobra produce una subida porcentual
 
@@ -41,9 +49,17 @@ paralelo ni duplicar la regla ACSM.
 
 ### Requirement: La lectura de sesión expone repeticiones y RIR por serie
 
-`leerSesion` y `SesionLeida` (`progresion-ejercicio.ts:38-43,64-78`) **MUST** exponer las repeticiones
-realizadas y el RIR de la última serie de trabajo, no solo `{ carga, cumplida }`. El calentamiento y el drop set
-**MUST NOT** aportar RIR ni repeticiones al criterio (D-64, D-69).
+`leerSesion` y `SesionLeida` (`progresion-ejercicio.ts:38-43,64-78`) **MUST** exponer, por cada una de las
+últimas `RIR_VENTANA_TENDENCIA` sesiones juzgables del ejercicio, las **repeticiones por serie de trabajo** y el
+**RIR de la última serie de trabajo** de esa sesión. **MUST NOT** reducir la ventana a un único `rirUltimaSerie`
+de la sesión más reciente. El calentamiento y el drop set **MUST NOT** aportar RIR ni repeticiones al criterio
+(D-64, D-69).
+
+#### Scenario: La ventana trae N sesiones con sus repeticiones y su RIR
+
+- GIVEN tres sesiones juzgables del ejercicio, con repeticiones y RIR distintos
+- WHEN la lectura de sesión evalúa
+- THEN expone las tres, cada una con sus repeticiones por serie de trabajo y el RIR de su última serie de trabajo
 
 #### Scenario: La lectura trae las repeticiones de cada serie de trabajo
 
@@ -153,20 +169,21 @@ el motor, sin exigir campos nuevos.
 ## Acceptance Criteria
 
 - **AC-600**: `seguimientoDeEjercicios` obtiene la sugerencia del motor de S1 y no mantiene un criterio paralelo.
-- **AC-601**: `leerSesion`/`SesionLeida` exponen repeticiones realizadas y el RIR de la última serie de trabajo.
+- **AC-601**: `leerSesion`/`SesionLeida` exponen, por cada una de las últimas `RIR_VENTANA_TENDENCIA` sesiones juzgables, las repeticiones por serie de trabajo y el RIR de la última serie de trabajo de esa sesión.
 - **AC-602**: Calentamiento y drop set no aportan repeticiones ni RIR al criterio.
 - **AC-603**: `GET/POST /api/sesiones` conservan `sugerencias`/`ultimasVeces` y la forma `{ tipo, carga, motivo }`.
 - **AC-604**: El `motivo` menciona la regla aplicada (sobra ACSM, desplazamiento por RIR o piso de un paso).
 - **AC-605**: La descarga reactiva de D-59 se comporta igual que antes (3 fallos descargan, 2 no, un acierto corta la racha).
 - **AC-606**: La integración pasa `meta = null` y `nivel = null`; con meta nula el RIR no cambia la decisión.
 - **AC-607**: La tarjeta Progreso del Home y el resumen muestran el `motivo` del motor sin campos nuevos.
+- **AC-608**: Un socio que registra exactamente lo prescrito recibe `subir` con un paso de grilla, nunca `mantener` (regresión de D-59, D-144).
 
 ## Trazabilidad
 
 | Requirement | Escenarios | AC |
 |---|---|---|
-| La sugerencia sale del motor | subida porcentual, sin historial | AC-600 |
-| La lectura expone repeticiones y RIR | repeticiones, RIR última serie, calentamiento/drop | AC-601, AC-602 |
+| La sugerencia sale del motor | cumplir exacto progresa, subida porcentual, sin historial | AC-600, AC-608 |
+| La lectura expone repeticiones y RIR | ventana N, repeticiones, RIR última serie, calentamiento/drop | AC-601, AC-602 |
 | El contrato visible no se rompe | payload, consumidor viejo | AC-603 |
 | El motivo menciona la regla | ACSM, piso de un paso | AC-604 |
 | Descarga reactiva intacta | 3 fallos, racha | AC-605 |
@@ -187,11 +204,11 @@ el motor, sin exigir campos nuevos.
 - Cambios en la pantalla de ejecución o en el Home más allá de mostrar el nuevo `motivo`.
 - Estancamiento y `cambiar-repeticiones`.
 
-## Preguntas abiertas para Fernando
+## Decisiones de diseño resueltas (2026-11-29)
 
-1. **Formato del motivo para el socio.** ¿El texto del motor se muestra tal cual, o se reformula para el socio?
-   Opciones: (a) tal cual, (b) una frase amigable derivada de `tipo`, (c) ambos.
-2. **Alcance de la lectura ampliada.** ¿`SesionLeida` expone el RIR solo de la última serie de trabajo, o el de
-   todas las series? Opciones: (a) solo la última (D-137), (b) todas, y el motor elige.
-3. **¿La tarjeta del Home muestra el `tipo`** (subir/mantener/descargar) además del motivo? Opciones: (a) solo el
-   motivo (como hoy), (b) motivo + indicador de tipo.
+Las tres preguntas abiertas de esta capacidad quedaron resueltas; no queda ninguna pendiente.
+
+1. **Formato del motivo**: se muestra **tal cual lo emite el motor**, en el mismo tono que hoy.
+2. **Alcance de la lectura ampliada**: el RIR se lee en la **última serie de trabajo** de cada sesión de la
+   ventana (D-137).
+3. **Tarjeta del Home**: muestra **solo el motivo**, como ahora; no se agrega un indicador de `tipo`.
