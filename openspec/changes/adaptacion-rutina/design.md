@@ -115,15 +115,10 @@ export interface ParametrosAdaptacion {
   RIR_DESFASE_GLOBAL: number | null;         // 1 (null = desactivado) — Halperin §3.6
   RIR_SERIE_DE_LECTURA: "ultima";            // "ultima" — Halperin §3.6
   RIR_VENTANA_TENDENCIA: number;             // 3 (criterio de ingeniería) — ver §4
-  USAR_RIR_COMO_SENAL: boolean;              // true — Hickmott §3.5
-  DELOAD_REDUCCION_VOLUMEN_PCT: number;      // 10 — D-59 / Bell §3.8
+  USAR_RIR_COMO_SENAL: boolean;              // true — ingeniería (Hickmott respalda viabilidad, no la elección)
+  DESCARGA_FACTOR_CARGA: number;             // 0.9 — heredado de D-59, sin respaldo en research
   META_POR_DEFECTO: Meta | null;             // null — proposal §S2
   NIVEL_POR_DEFECTO: Nivel;                  // "BASICO" — proposal §S2
-  POBLACION_EDAD_MIN: number;                // 18 — §3.13 (solo documentado)
-  POBLACION_EDAD_MAX: number;                // 60 — §3.13 (solo documentado)
-  POBLACION_REQUIERE_NIVEL_EXPLICITO: boolean; // true — §3.13 (solo documentado)
-  RANGO_REPS_FUERZA: { min: number; max: number };      // 1..6  — ACSM §3.7
-  RANGO_REPS_HIPERTROFIA: { min: number; max: number };  // 6..12 — ACSM §3.7
 }
 
 export const PARAMETROS_POR_DEFECTO: Readonly<ParametrosAdaptacion> = Object.freeze({ /* … */ });
@@ -135,7 +130,11 @@ export interface FuenteParametro {
   etiqueta: "evidencia" | "heredado" | "ingenieria";
 }
 export const FUENTES_PARAMETROS: readonly FuenteParametro[] = [ /* … */ ];
+/** Clave → rama del esquema de decisión (§3) que la lee. Un test verifica que no sobre ni falte ninguna. */
+export const CONSUMIDORES_PARAMETROS: Record<keyof ParametrosAdaptacion, string> = { /* … */ };
 ```
+
+Los parámetros de población (`POBLACION_*`) y de rango de repeticiones (`RANGO_REPS_*`, `RIR_OBJETIVO_*`) **no entran al módulo**: el motor no los lee en este change y quedan solo documentados en `research.md` §3.7 y §3.13.
 
 ```ts
 // progresion-adaptacion.ts — puro
@@ -187,8 +186,8 @@ La regla interna del motor (esquema de decisión):
 1. `sesiones.length === 0` → `primera`, carga `null` (D-59). *El caso "cambio de plan" (hay historial pero nada
    posterior a `planDesde`) sigue viviendo en el adaptador, no en el motor.*
 2. `ultima.carga <= 0` → `mantener`, carga `null` (peso corporal / sin carga: no se inventa).
-3. `rachaDeFallos(sesiones) >= FALLOS_PARA_DESCARGAR` → `descargar` con `cargaDescargada(ultima.carga, paso)`
-   (D-59 intacto, AC-591).
+3. `rachaDeFallos(sesiones) >= FALLOS_PARA_DESCARGAR` → `descargar` con
+   `cargaDescargada(ultima.carga, paso, parametros.DESCARGA_FACTOR_CARGA)` (D-59 intacto con el default, AC-591).
 4. `ultima.cumplida`:
    - `sobra = min(repeticionesRealizadas) - prescripcion.repeticiones`.
    - `sobra === 0` y `SUBIR_PASO_POR_CUMPLIMIENTO` → `subir` de **un paso** (`k = 1`) (D-144, AC-586).
@@ -213,22 +212,28 @@ Fuente y etiqueta por parámetro (se materializa como `FUENTES_PARAMETROS` en `p
 | `RIR_DESFASE_GLOBAL` | `1` (desactivable = `null`) | §3.6 (Halperin 2022) | evidencia |
 | `RIR_SERIE_DE_LECTURA` | `"ultima"` | §3.6 (Halperin 2022) | evidencia |
 | `RIR_VENTANA_TENDENCIA` | `3` | **sin respaldo** (Robinson 2024 da la dirección, no el número) | ingenieria |
-| `USAR_RIR_COMO_SENAL` | `true` | §3.5 (Hickmott 2022) | evidencia |
-| `DELOAD_REDUCCION_VOLUMEN_PCT` | `10` | D-59 / §3.8 (Bell 2023) | heredado |
+| `USAR_RIR_COMO_SENAL` | `true` | Hickmott 2022 respalda que autorregular es **viable**, no que haya que usar el RIR así | ingenieria |
+| `DESCARGA_FACTOR_CARGA` | `0.9` | **heredado de D-59**, sin respaldo en `research.md` (Bell habla de reducir volumen; D-59 reduce carga) | heredado |
 | `META_POR_DEFECTO` | `null` | proposal §S2 (D-138) | heredado |
 | `NIVEL_POR_DEFECTO` | `"BASICO"` | proposal §S2 | heredado |
-| `POBLACION_EDAD_MIN` / `MAX` | `18` / `60` | §3.13 | evidencia (solo documentado) |
-| `POBLACION_REQUIERE_NIVEL_EXPLICITO` | `true` | §3.13 | evidencia (solo documentado) |
-| `RANGO_REPS_FUERZA` | `1..6` | §3.7 (ACSM 2009) | evidencia |
-| `RANGO_REPS_HIPERTROFIA` | `6..12` | §3.7 (ACSM 2009) | evidencia |
+
+**Cada parámetro declarado tiene consumidor.** El motor solo declara lo que su esquema de decisión lee (§3):
+`SUBIR_PASO_POR_CUMPLIMIENTO` y `REPS_SOBRANTES_PARA_SUBIR` e `INCREMENTO_PCT_MIN/MAX` (regla 4),
+`RIR_DESFASE_GLOBAL` y `RIR_SERIE_DE_LECTURA` (lectura de la tendencia), `RIR_VENTANA_TENDENCIA` (ventana),
+`USAR_RIR_COMO_SENAL` (condicional), `DESCARGA_FACTOR_CARGA` (regla 3), `META_POR_DEFECTO` y
+`NIVEL_POR_DEFECTO` (defaults cuando `opciones` es `undefined`).
+
+**Conexión real de la descarga.** `cargaDescargada` pasa a recibir el factor como tercer argumento con default
+`FACTOR_DESCARGA` (0.9): la constante queda como default del parámetro, sin segunda fuente de verdad. El adaptador
+le pasa `DESCARGA_FACTOR_CARGA`. Un test verifica que cambiar el parámetro cambia la carga sugerida (AC-591).
 
 **Resolución de la pregunta abierta 1 — `RIR_VENTANA_TENDENCIA`**: se propone default `3`, etiquetado
 **"criterio de ingeniería sin respaldo"** en `FUENTES_PARAMETROS` (research §3.2 da la dirección "tendencia,
 nunca un dato puntual" pero **no** fija cuántas sesiones; §3.9 confirma que la detección de estancamiento tampoco
 tiene consenso). `3` coincide con `FALLOS_PARA_DESCARGAR` y mantiene una ventana corta (menos ruido, más
 sensibilidad). **Impacto nulo en producción de este change**: con `meta = null` el RIR no se lee, así que el valor
-solo queda probado en S1 y se activa cuando `adaptacion-plan` persista la meta. Queda abierta para Fernando la
-alternativa de exigir configuración explícita (§9).
+solo queda probado en S1 y se activa cuando `adaptacion-plan` persista la meta. **Resuelta por Fernando el
+2026-11-29: default 3, sin configuración explícita obligatoria** (§9).
 
 **Resolución de la pregunta abierta 2 — tipo `primera`**: se mantiene `primera` como **tipo explícito con
 `carga = null`** (opción b), no `null` como valor de retorno. Motivos: (1) el contrato actual ya lo tiene y la UI
@@ -309,15 +314,24 @@ por sesión.
 | S2 · Lectura ampliada | `SesionLeida` expone `repeticionesRealizadas` y `rirUltimaSerie`; calentamiento y drop no aportan | AC-601, AC-602 |
 | S2 · Contrato | `GET/POST /api/sesiones` conservan `sugerencias`/`ultimasVeces` y `{ tipo, carga, motivo }` | AC-603 |
 | S2 · Regresión | descarga reactiva igual que antes; quien registra lo prescrito recibe `subir` | AC-605, AC-608 |
+| S1 · Descarga | factor configurable y conectado | cambiar `DESCARGA_FACTOR_CARGA` cambia la carga sugerida (AC-591) |
+| S1 · Contrato de parámetros | cada clave declarada tiene consumidor | test: `PARAMETROS_POR_DEFECTO`, `FUENTES_PARAMETROS` y `CONSUMIDORES_PARAMETROS` tienen exactamente las mismas claves (AC-599) |
 | Mutación | invertir el criterio de sobra (R2) | debe hacer fallar los casos de 1 y 3 reps de sobra; quitar el piso de un paso debe hacer fallar el caso de 20 kg; desconectar `rachaDeFallos` debe hacer fallar la descarga |
 
 **Constructor de historiales sintéticos**: un helper de test (`historialSintetico(...)`) que arma `SesionLeida[]`
 con series de trabajo (`carga`, `repeticiones`, `rir`) y, opcionalmente, drop/calentamiento, para que los
 escenarios no repitan armar arrays a mano. Puro, determinista, sin timers ni base.
 
-**Los seis archivos con asserts del `motivo` viejo que cambian a propósito** (D-144): el `motivo` de "subir"
-pasa a declarar "cumpliste lo prescrito: +X kg" o "N repeticiones de sobra: +Y%", y el de carga liviana declara el
-piso de un paso. Los 8 sitios de aserción que se actualizan:
+**Motivos y tests.** El caso **cumplió exacto conserva el texto actual**
+(`"Hiciste todas las repeticiones la última vez: +X kg."`): sigue siendo cierto y es el caso común. Solo hay texto
+nuevo para **sobra** (`"Te sobraron N repeticiones la última vez: +P % (+X kg)."`) y **piso de un paso**
+(`"Te sobró una repetición: +X kg. Es un paso entero, aunque pase del 10 %, porque la carga es liviana."`).
+
+Verificado el 2026-11-29: las 6 suites con el texto viejo pasan hoy (**148 tests**) y en las seis el texto es un
+**fixture/mock**, no la salida del motor. Conservando el texto del caso exacto, **ninguno se reescribe a
+propósito**: se actualiza solo lo que falle después de S2 (se espera que ninguno falle; los casos de sobra y piso
+se cubren con tests nuevos). Si alguno falla al correr S2, se actualiza ese archivo puntual. Los 8 asserts viven
+en:
 
 1. `src/app/api/sesiones/route.test.ts` (`:223`).
 2. `src/app/home-socio/page.test.tsx` (`:58`).
@@ -350,7 +364,7 @@ antes de S2 (R4 del proposal).
   creados, revert limpio.
 - Revertir S1 borra los dos archivos nuevos y sus tests; sin rastro en base ni schema.
 
-## 9. Riesgos y preguntas abiertas para Fernando
+## 9. Riesgos y decisiones
 
 ### Riesgos
 
@@ -369,16 +383,14 @@ antes de S2 (R4 del proposal).
 - **R7 · Regresión de quien registra lo prescrito**: cubierto por D-144 (`SUBIR_PASO_POR_CUMPLIMIENTO` default
   `true`) y por el test de caracterización de "subir exacto".
 
-### Preguntas abiertas (no decido producto; acá van con opciones y recomendación)
+### Decisiones de Fernando (2026-11-29)
 
-1. **`RIR_VENTANA_TENDENCIA`**: ¿default `3` (recomendado, sin impacto en producción de este change) o exigir
-   configuración explícita antes de habilitar el RIR en `adaptacion-plan`? Si la ventana debe crecer, hay que
-   revisar el `take: 50` de `registrosDeEjercicio` (deuda documentada en §5).
-2. **`Nivel` como tipo en código**: el motor define el union `"BASICO" | "INTERMEDIO" | "AVANZADO"` a mano
-   (para no importar `@prisma/client` en un módulo puro). ¿Se prefiere que el `Nivel` del motor sea exactamente el
-   `NivelDeDificultad` de Prisma (aceptando el import en un módulo que hoy es puro) o se mantiene el union propio?
-   Recomendación: union propio; el acoplamiento a Prisma se resuelve cuando `adaptacion-plan` persista el nivel.
-3. **Texto exacto de los motivos nuevos**: el design fija la *información* que debe contener cada motivo
-   (repeticiones de sobra + porcentaje; piso de un paso; cumplimiento de D-59), no la redacción literal. La
-   redacción final se fija en `sdd-tasks`/`sdd-apply`. Si Fernando quiere revisar el tono, es el único punto de
-   contacto visual con el socio (D-139 vigente: el socio ve el motivo).
+1. **`RIR_VENTANA_TENDENCIA = 3`**, etiquetado "criterio de ingeniería sin respaldo". Sin impacto en producción
+   de este change (`meta = null`), así que no se exige configuración explícita hoy. Si la ventana crece, revisar el
+   `take: 50` de `registrosDeEjercicio` (deuda de §5).
+2. **`Nivel` como union propio** en el motor (`"BASICO" | "INTERMEDIO" | "AVANZADO"`), sin importar
+   `@prisma/client`. Se acopla cuando `adaptacion-plan` persista el nivel.
+3. **Textos de los motivos**: el caso exacto conserva el texto actual; sobra y piso de un paso usan los textos de
+   §7. El design fija la redacción; queda como referencia para S1.
+
+No quedan preguntas abiertas de producto en esta fase.

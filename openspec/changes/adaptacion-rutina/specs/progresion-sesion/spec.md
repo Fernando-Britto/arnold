@@ -99,20 +99,31 @@ integración **MUST NOT** agregar campos obligatorios nuevos al contrato.
 
 ### Requirement: El motivo menciona la regla aplicada
 
-Cada sugerencia **MUST** incluir un `motivo` legible que mencione la regla aplicada: repeticiones de sobra
-(ACSM), desplazamiento por RIR cuando corresponda, o el piso de un paso cuando supera el tope del porcentaje.
+Cada sugerencia **MUST** incluir un `motivo` legible que mencione la regla aplicada. Los textos aprobados son:
 
-#### Scenario: El motivo de una subida por ACSM
+- **cumplió exacto**: `"Hiciste todas las repeticiones la última vez: +X kg."` (se conserva el texto de D-59);
+- **sobra**: `"Te sobraron N repeticiones la última vez: +P % (+X kg)."`;
+- **piso de un paso**: `"Te sobró una repetición: +X kg. Es un paso entero, aunque pase del 10 %, porque la carga es liviana."`
 
-- GIVEN una subida habilitada por una repetición de sobra
+El desplazamiento por RIR, cuando aplica, **MUST** mencionarse en el mismo motivo.
+
+#### Scenario: El motivo del cumplimiento exacto conserva el texto de D-59
+
+- GIVEN una sesión que cumple exactamente el objetivo
 - WHEN la sesión muestra la sugerencia
-- THEN el motivo menciona las repeticiones de sobra y el porcentaje aplicado
+- THEN el motivo es `"Hiciste todas las repeticiones la última vez: +X kg."`
+
+#### Scenario: El motivo de una subida por sobra
+
+- GIVEN una subida habilitada por repeticiones de sobra
+- WHEN la sesión muestra la sugerencia
+- THEN el motivo es `"Te sobraron N repeticiones la última vez: +P % (+X kg)."`
 
 #### Scenario: El motivo declara el piso de un paso
 
 - GIVEN una carga de 20 kg con paso 2,5 y un 2 % elegido (0,4 kg)
 - WHEN la sugerencia sube un paso (22,5 kg, 12,5 %)
-- THEN el motivo declara que el piso de un paso prevaleció sobre el tope del 10 %
+- THEN el motivo es `"Te sobró una repetición: +X kg. Es un paso entero, aunque pase del 10 %, porque la carga es liviana."`
 
 ### Requirement: La descarga reactiva de D-59 queda intacta
 
@@ -172,7 +183,7 @@ el motor, sin exigir campos nuevos.
 - **AC-601**: `leerSesion`/`SesionLeida` exponen, por cada una de las últimas `RIR_VENTANA_TENDENCIA` sesiones juzgables, las repeticiones por serie de trabajo y el RIR de la última serie de trabajo de esa sesión.
 - **AC-602**: Calentamiento y drop set no aportan repeticiones ni RIR al criterio.
 - **AC-603**: `GET/POST /api/sesiones` conservan `sugerencias`/`ultimasVeces` y la forma `{ tipo, carga, motivo }`.
-- **AC-604**: El `motivo` menciona la regla aplicada (sobra ACSM, desplazamiento por RIR o piso de un paso).
+- **AC-604**: El `motivo` usa los textos aprobados: exacto conserva el de D-59, sobra usa "Te sobraron N repeticiones…" y el piso usa "Te sobró una repetición…".
 - **AC-605**: La descarga reactiva de D-59 se comporta igual que antes (3 fallos descargan, 2 no, un acierto corta la racha).
 - **AC-606**: La integración pasa `meta = null` y `nivel = null`; con meta nula el RIR no cambia la decisión.
 - **AC-607**: La tarjeta Progreso del Home y el resumen muestran el `motivo` del motor sin campos nuevos.

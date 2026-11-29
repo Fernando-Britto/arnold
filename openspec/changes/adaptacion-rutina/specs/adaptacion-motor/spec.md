@@ -153,14 +153,14 @@ pero **inactivo en producción** hasta que `adaptacion-plan` persista la meta (D
 ### Requirement: Descarga reactiva intacta
 
 La descarga reactiva de D-59 **MUST** conservarse: tres sesiones consecutivas con fallo a la misma carga
-**MUST** disparar una descarga de `DELOAD_REDUCCION_VOLUMEN_PCT` (10 %) sobre la carga, ajustada a la grilla
+**MUST** disparar una descarga de `1 − DESCARGA_FACTOR_CARGA` (default 0.9 → −10 %, heredado de D-59) sobre la carga, ajustada a la grilla
 del paso. Dos fallos seguidos **MUST NOT** descargar. Un acierto **MUST** cortar la racha.
 
 #### Scenario: Tres fallos seguidos descargan
 
 - GIVEN tres sesiones consecutivas sin cumplir el objetivo a la misma carga
 - WHEN el motor evalúa
-- THEN propone `descargar` con una carga `DELOAD_REDUCCION_VOLUMEN_PCT` menor que la actual
+- THEN propone `descargar` con una carga `DESCARGA_FACTOR_CARGA` menor que la actual
 
 #### Scenario: Dos fallos no descargan
 
@@ -279,15 +279,10 @@ su fuente en `research.md`, **MUST NOT** ser una constante derivada de la eviden
 | `RIR_VENTANA_TENDENCIA` | pendiente de Fernando | §3.2 (Robinson 2024) | sesiones |
 | `RIR_OBJETIVO_FUERZA` | 2–3 | §3.2 (práctica) | RIR |
 | `RIR_OBJETIVO_HIPERTROFIA` | 1–2 | §3.2 (práctica) | RIR |
-| `USAR_RIR_COMO_SENAL` | true | §3.5 (Hickmott 2022) | bool |
-| `DELOAD_REDUCCION_VOLUMEN_PCT` | 10 | D-59 / §3.8 (Bell 2023) | % |
+| `USAR_RIR_COMO_SENAL` | true | ingeniería (Hickmott respalda viabilidad, no la elección) | bool |
+| `DESCARGA_FACTOR_CARGA` | 0.9 | heredado de D-59, sin respaldo en `research.md` | factor |
 | `META_POR_DEFECTO` | solo ACSM (null) | proposal §S2 | enum/null |
 | `NIVEL_POR_DEFECTO` | `BASICO` | proposal §S2 | enum |
-| `POBLACION_EDAD_MIN` | 18 | §3.13 | años |
-| `POBLACION_EDAD_MAX` | 60 | §3.13 | años |
-| `POBLACION_REQUIERE_NIVEL_EXPLICITO` | true | §3.13 | bool |
-| `RANGO_REPS_FUERZA` | 1–6 | §3.7 (ACSM 2009) | rango |
-| `RANGO_REPS_HIPERTROFIA` | 6–12 | §3.7 (ACSM 2009) | rango |
 
 ## Acceptance Criteria
 
@@ -296,14 +291,14 @@ su fuente en `research.md`, **MUST NOT** ser una constante derivada de la eviden
 - **AC-588**: El RIR se lee solo en la última serie y nunca es gatillo de una sola sesión; se evalúa como tendencia sobre `RIR_VENTANA_TENDENCIA` y solo desplaza el porcentaje dentro del rango: no anula ni dispara una subida.
 - **AC-589**: `RIR_DESFASE_GLOBAL` se aplica a la última serie y es desactivable.
 - **AC-590**: Con `meta = null` o meta `FUERZA`, el RIR no cambia la decisión; con hipertrofia/definición puede modular; el flag `USAR_RIR_COMO_SENAL` apaga el condicional.
-- **AC-591**: Tres fallos seguidos a la misma carga descargan `DELOAD_REDUCCION_VOLUMEN_PCT`; dos fallos no; un acierto corta la racha.
+- **AC-591**: Tres fallos seguidos a la misma carga descargan con `DESCARGA_FACTOR_CARGA` (0,9 → −10 %); dos fallos no; un acierto corta la racha; cambiar el factor cambia la carga sugerida.
 - **AC-592**: La subida respeta `nueva carga = última + k × paso` con `k = max(1, redondeo(% × última / paso))` y `paso` = `incrementoSugerido` de la regla `LINEAL` global.
 - **AC-593**: Con 20 kg y paso 2,5, el piso de un paso prevalece sobre el tope del 10 % (resultado 22,5 kg = 12,5 %) y el motivo lo declara.
 - **AC-594**: La promesa de grilla aplica a las subidas; la descarga redondea a múltiplos absolutos del paso y puede dar un peso no usado.
 - **AC-595**: Toda sugerencia incluye un `motivo` legible, distinto por tipo.
 - **AC-596**: El motor es puro y determinista: sin base, sin reloj, misma entrada → misma salida.
 - **AC-598**: El motor documenta las exclusiones de población (§3.13) como límite y no valida edad ni lesiones.
-- **AC-599**: Todo umbral numérico es un parámetro configurable con default y fuente, sobrescribible sin tocar código.
+- **AC-599**: Todo umbral numérico es un parámetro configurable con default y fuente, sobrescribible sin tocar código; cada parámetro declarado tiene un consumidor en el esquema de decisión y las claves de `PARAMETROS_POR_DEFECTO`, `FUENTES_PARAMETROS` y `CONSUMIDORES_PARAMETROS` coinciden exactamente.
 
 ## Trazabilidad
 
