@@ -558,6 +558,61 @@ describe("ClienteForm", () => {
     });
   });
 
+  describe("Huella en el alta", () => {
+    const existingCliente = {
+      id: "cliente-1",
+      nombre: "Ana García",
+      dni: "30.123.456",
+      email: "ana@example.com",
+      telefono: "+54 9 1234 567890",
+      membresiaAsignada: "gold-1",
+      estadoCuenta: "Activa" as const,
+      fechaAlta: new Date("2024-01-15"),
+    };
+
+    it("alta: muestra el consentimiento de huella; edición: no lo muestra", () => {
+      const { unmount } = render(
+        <ClienteForm onSave={jest.fn()} initialData={null} availableMembresias={mockMembresias} />
+      );
+      expect(
+        screen.getByLabelText(/autoriza el registro de su huella/i)
+      ).toBeInTheDocument();
+      unmount();
+
+      render(
+        <ClienteForm
+          onSave={jest.fn()}
+          initialData={existingCliente}
+          availableMembresias={mockMembresias}
+        />
+      );
+      expect(
+        screen.queryByLabelText(/autoriza el registro de su huella/i)
+      ).not.toBeInTheDocument();
+    });
+
+    it("alta con consentimiento: onSave recibe enrolarHuella", async () => {
+      const onSave = jest.fn().mockResolvedValue(undefined);
+      const user = userEvent.setup();
+      render(
+        <ClienteForm onSave={onSave} initialData={null} availableMembresias={mockMembresias} />
+      );
+
+      await user.type(screen.getByPlaceholderText("e.g., Ana García"), "Ana García");
+      await user.type(screen.getByPlaceholderText("XX.XXX.XXX o XXXXXXXX"), "30.123.456");
+      await user.type(screen.getByPlaceholderText("ana@example.com"), "ana@example.com");
+      await user.selectOptions(screen.getByDisplayValue("Seleccionar membresía..."), ["gold-1"]);
+      await user.click(screen.getByLabelText(/autoriza el registro de su huella/i));
+      await user.click(screen.getByText("Crear"));
+
+      await waitFor(() => {
+        expect(onSave).toHaveBeenCalledWith(
+          expect.objectContaining({ enrolarHuella: true })
+        );
+      });
+    });
+  });
+
   describe("H8: verificación de DNI duplicado al perder foco", () => {
     const existingSocio = {
       id: "otro-socio",

@@ -9,6 +9,12 @@ import {
   updateCliente,
   deleteCliente,
 } from "./clientes";
+import { enviarEmail } from "@/lib/email";
+
+// El envío de correo es best-effort y se prueba aparte; acá solo importa el enganche.
+jest.mock("@/lib/email", () => ({ enviarEmail: jest.fn() }));
+
+const enviarEmailMock = enviarEmail as jest.Mock;
 
 // Mock Prisma (B4 fix: Include membresia and $transaction)
 jest.mock("@/lib/db", () => ({
@@ -45,9 +51,41 @@ jest.mock("@/lib/db", () => ({
 describe("Cliente API Handlers", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    enviarEmailMock.mockResolvedValue({ enviado: true });
   });
 
   describe("handleClienteCreate", () => {
+    async function prepararAltaExitosa() {
+      const { prisma } = await import("@/lib/db");
+
+      (prisma.socio.findUnique as jest.Mock).mockResolvedValueOnce(null);
+      (prisma.membresia.findUnique as jest.Mock).mockResolvedValueOnce({
+        id: "gold-123",
+        estado: "ACTIVA",
+      });
+      (prisma.usuario.create as jest.Mock).mockResolvedValueOnce({
+        id: "user-123",
+        nombre: "Ana García",
+        email: "ana@example.com",
+      });
+      (prisma.socio.create as jest.Mock).mockResolvedValueOnce({
+        id: "cliente-123",
+        nombre: "Ana García",
+        dni: "30123456",
+        email: "ana@example.com",
+        membresiaAsignadaId: "gold-123",
+        estadoCuota: "AL_DIA",
+        usuarioId: "user-123",
+        fechaAlta: new Date("2024-01-01"),
+        updatedAt: new Date("2024-01-01"),
+        usuario: {
+          id: "user-123",
+          nombre: "Ana García",
+          email: "ana@example.com",
+        },
+      });
+    }
+
     it("should validate required fields (nombre, dni, email, membresiaAsignada)", async () => {
       try {
         await handleClienteCreate({
@@ -141,6 +179,54 @@ describe("Cliente API Handlers", () => {
           email: "ana@example.com",
         },
       });
+
+      const result = await handleClienteCreate({
+        nombre: "Ana García",
+        dni: "30.123.456",
+        email: "ana@example.com",
+        membresiaAsignada: "gold-123",
+        estadoCuenta: "Activa",
+      });
+
+      expect(result.cliente.id).toBe("cliente-123");
+      expect(result.tempPassword).toMatch(/^TempPass-/);
+    });
+
+    it("envía el correo al email normalizado con la contraseña temporal", async () => {
+      await prepararAltaExitosa();
+
+      const result = await handleClienteCreate({
+        nombre: "Ana García",
+        dni: "30.123.456",
+        email: "Ana@Example.com",
+        membresiaAsignada: "gold-123",
+        estadoCuenta: "Activa",
+      });
+
+      expect(enviarEmailMock).toHaveBeenCalledTimes(1);
+      const envio = enviarEmailMock.mock.calls[0][0];
+      expect(envio.to).toBe("ana@example.com");
+      expect(envio.text).toContain(result.tempPassword);
+      expect(envio.html).toContain(result.tempPassword);
+    });
+
+    it("no envía correo si la validación falla", async () => {
+      await expect(
+        handleClienteCreate({
+          nombre: "",
+          dni: "30.123.456",
+          email: "ana@example.com",
+          membresiaAsignada: "gold-123",
+          estadoCuenta: "Activa",
+        })
+      ).rejects.toThrow("El nombre es requerido");
+
+      expect(enviarEmailMock).not.toHaveBeenCalled();
+    });
+
+    it("devuelve el alta aunque el envío del correo falle", async () => {
+      await prepararAltaExitosa();
+      enviarEmailMock.mockResolvedValueOnce({ enviado: false, motivo: "ERROR" });
 
       const result = await handleClienteCreate({
         nombre: "Ana García",

@@ -15,7 +15,7 @@ export type { ClienteInput };
  */
 export async function handleClienteCreate(data: ClienteInput): Promise<CreateClienteResult> {
   const clienteRepo = new ClienteRepository();
-  return clienteRepo.create({
+  const resultado = await clienteRepo.create({
     nombre: data.nombre,
     dni: data.dni,
     email: data.email,
@@ -24,6 +24,29 @@ export async function handleClienteCreate(data: ClienteInput): Promise<CreateCli
     estadoCuenta: data.estadoCuenta,
     pin: data.pin,
   });
+
+  // Best-effort: `enviarEmail` nunca lanza, así que el alta se devuelve igual si el correo falla.
+  // Import dinámico: este módulo también llega al navegador (`createCliente`), y el adaptador de
+  // correo es sólo de servidor (mismo criterio que Prisma en `lib/configuracion.ts`).
+  const [{ enviarEmail }, { emailCuentaCreada }] = await Promise.all([
+    import("@/lib/email"),
+    import("@/lib/emails/cuenta-creada"),
+  ]);
+  const base = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const { subject, html, text } = emailCuentaCreada({
+    nombre: data.nombre,
+    email: data.email,
+    passwordTemporal: resultado.tempPassword,
+    urlLogin: `${base}/login`,
+  });
+  await enviarEmail({
+    to: data.email.trim().toLowerCase(),
+    subject,
+    html,
+    text,
+  });
+
+  return resultado;
 }
 
 /**

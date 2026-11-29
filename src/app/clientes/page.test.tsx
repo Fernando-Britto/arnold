@@ -381,6 +381,73 @@ describe("ClientesPage — Cliente CRUD Screen + Membresía Integration", () => 
     });
   });
 
+  describe("Huella en el alta", () => {
+    const nuevoCliente = {
+      id: "cliente-new",
+      nombre: "Juan Pérez",
+      dni: "35456789",
+      email: "juan@example.com",
+      telefono: undefined,
+      membresiaAsignada: "silver-1",
+      estadoCuenta: "Activa" as const,
+      fechaAlta: new Date(),
+    };
+
+    async function completarAlta(
+      user: ReturnType<typeof userEvent.setup>,
+      conHuella: boolean,
+    ) {
+      mockClientesApi.fetchClientes.mockResolvedValue([]);
+      mockMembresasApi.fetchMembresias.mockResolvedValue([
+        { id: "silver-1", nombre: "Silver", precio: 100.0, estado: "ACTIVA" as const },
+      ]);
+      mockClientesApi.createCliente.mockResolvedValue({
+        cliente: nuevoCliente,
+        tempPassword: "TempPass-ABC123",
+      });
+
+      render(<ClientesPage />);
+      await waitForLoadingComplete();
+
+      await user.type(screen.getByLabelText(/Nombre/i), "Juan Pérez");
+      await user.type(screen.getByLabelText(/DNI/i), "35.456.789");
+      await user.type(screen.getByLabelText(/Email/i), "juan@example.com");
+      await user.selectOptions(screen.getByLabelText(/Membresía/i), "silver-1");
+      if (conHuella) {
+        await user.click(screen.getByLabelText(/autoriza el registro de su huella/i));
+      }
+      await user.click(screen.getByRole("button", { name: /Crear/i }));
+    }
+
+    it("alta con huella: enrola y deja el panel montado sobre el cliente nuevo", async () => {
+      const user = userEvent.setup();
+      mockHuellasApi.registrarHuella.mockResolvedValue(undefined);
+
+      await completarAlta(user, true);
+
+      await waitFor(() =>
+        expect(mockHuellasApi.registrarHuella).toHaveBeenCalledWith("cliente-new"),
+      );
+      await waitFor(() =>
+        expect(mockHuellasApi.fetchEstadoHuella).toHaveBeenCalledWith("cliente-new"),
+      );
+    });
+
+    it("si falla el enrolamiento el alta se mantiene y se avisa el error", async () => {
+      const user = userEvent.setup();
+      mockHuellasApi.registrarHuella.mockRejectedValue(new ApiError(500, "boom"));
+
+      await completarAlta(user, true);
+
+      await waitFor(() =>
+        expect(mockHuellasApi.registrarHuella).toHaveBeenCalledWith("cliente-new"),
+      );
+      const table = await screen.findByRole("table");
+      expect(within(table).getByText("Juan Pérez")).toBeInTheDocument();
+      expect(mockNotify).toHaveBeenCalledWith("error", expect.any(String));
+    });
+  });
+
   describe("P-03: si falla una de las dos cargas, la pantalla no se cae entera", () => {
     it("falla membresías: la lista de clientes se ve, hay un aviso y no se puede crear", async () => {
       mockClientesApi.fetchClientes.mockResolvedValue([ana]);

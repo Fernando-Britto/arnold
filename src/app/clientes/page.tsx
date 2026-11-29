@@ -15,6 +15,7 @@ import {
   deleteCliente,
 } from "@/api/clientes";
 import { fetchMembresias, type MembresiaDropdown } from "@/api/membresias";
+import { registrarHuella } from "@/api/huellas-client";
 import { Cliente } from "@/domains/cliente/cliente";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CrudPageLayout, FormPanelShell, ListPanelShell } from "@/components/layout/crud-page-layout";
@@ -127,6 +128,7 @@ export function ClientesPage() {
     membresiaAsignada: string;
     estadoCuenta: "Activa" | "Inactiva" | "Bloqueada";
     pin?: string;
+    enrolarHuella?: boolean;
   }) => {
     try {
       setIsSaving(true);
@@ -134,6 +136,7 @@ export function ClientesPage() {
 
       let savedCliente: Cliente;
       let tempPassword: string | undefined;
+      let idParaSeleccionar: string | null = null;
 
       if (formData.id) {
         // Update existing
@@ -171,6 +174,23 @@ export function ClientesPage() {
         setClientes((prev) => [...prev, savedCliente]);
         notify("success", "Cliente creado");
 
+        // El alta ya está confirmada: se deja seleccionado al cliente nuevo para que
+        // `PanelHuella` siga la solicitud encolada.
+        idParaSeleccionar = savedCliente.id;
+
+        // Enrolamiento opcional: un fallo acá NO revierte el alta.
+        if (formData.enrolarHuella) {
+          try {
+            await registrarHuella(savedCliente.id);
+            notify("info", "Enrolamiento de huella enviado; acercá el dedo al lector");
+          } catch (err) {
+            notify(
+              "error",
+              handleApiError(err, "El cliente se creó, pero no se pudo iniciar el enrolamiento de huella.")
+            );
+          }
+        }
+
         // Show tempPassword modal if present
         if (tempPassword) {
           setTempPasswordModal({ visible: true, password: tempPassword });
@@ -179,7 +199,7 @@ export function ClientesPage() {
 
       // Reset form and selection
       setEditing(null);
-      setSelectedId(null);
+      setSelectedId(idParaSeleccionar);
     } catch (err) {
       setError(handleApiError(err, "No se pudo guardar el cliente."));
       // H5: propaga el fallo para que el formulario NO se limpie cuando el alta falló.

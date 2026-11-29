@@ -33,6 +33,8 @@ export interface ClienteFormProps {
     estadoCuenta: EstadoCuenta;
     /** PIN de 4 dígitos para el ingreso por DNI + PIN (D-47). Opcional. */
     pin?: string;
+    /** El cliente autorizó el registro de su huella en el alta. */
+    enrolarHuella?: boolean;
   }) => Promise<void> | void;
   onCancel?: () => void;
   initialData: {
@@ -68,6 +70,7 @@ interface FormState {
   membresiaAsignada: string;
   estadoCuenta: EstadoCuenta;
   pin: string;
+  consentimientoHuella: boolean;
 }
 
 interface ValidationErrors {
@@ -99,6 +102,7 @@ export function ClienteForm({
     membresiaAsignada: initialData?.membresiaAsignada || "",
     estadoCuenta: initialData?.estadoCuenta || "Activa",
     pin: "",
+    consentimientoHuella: false,
   });
 
   const [fechaAlta, setFechaAlta] = useState<Date | string | undefined>(initialData?.fechaAlta);
@@ -123,6 +127,7 @@ export function ClienteForm({
         membresiaAsignada: initialData.membresiaAsignada,
         estadoCuenta: initialData.estadoCuenta,
         pin: "",
+        consentimientoHuella: false,
       });
       setFechaAlta(initialData.fechaAlta);
       setErrors({});
@@ -135,6 +140,7 @@ export function ClienteForm({
         membresiaAsignada: "",
         estadoCuenta: "Activa",
         pin: "",
+        consentimientoHuella: false,
       });
       setFechaAlta(undefined);
       setErrors({});
@@ -249,6 +255,7 @@ export function ClienteForm({
         membresiaAsignada: formData.membresiaAsignada,
         estadoCuenta: formData.estadoCuenta,
         pin: pin !== "" ? pin : undefined,
+        enrolarHuella: formData.consentimientoHuella || undefined,
       });
       // H5: tras un alta exitosa el form vuelve a vacío. En el alta `setEditing(null)` del
       // page es un no-op, así que sin esto los valores quedaban y una segunda alta los reenviaba.
@@ -261,6 +268,7 @@ export function ClienteForm({
           membresiaAsignada: "",
           estadoCuenta: "Activa",
           pin: "",
+          consentimientoHuella: false,
         });
         setFechaAlta(undefined);
         setErrors({});
@@ -429,6 +437,36 @@ export function ClienteForm({
             <p className="text-danger text-sm mt-1">{errors.pin}</p>
           )}
         </div>
+
+        {/* Huella digital (opcional, sólo en alta) */}
+        {!formData.id && (
+          <div>
+            <p className="block text-sm font-medium text-ink-soft mb-1">
+              Huella digital (opcional)
+            </p>
+            <div className="flex items-start gap-2">
+              <input
+                id="consentimientoHuella"
+                type="checkbox"
+                name="consentimientoHuella"
+                checked={formData.consentimientoHuella}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    consentimientoHuella: e.target.checked,
+                  }))
+                }
+                className="mt-0.5"
+              />
+              <label htmlFor="consentimientoHuella" className="text-sm text-ink-soft">
+                El cliente autoriza el registro de su huella
+              </label>
+            </div>
+            <p className="text-xs text-ink-muted mt-1">
+              Después de guardar, el cliente apoya el dedo en el lector.
+            </p>
+          </div>
+        )}
 
         {/* Membresía Asignada */}
         <div>
