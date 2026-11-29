@@ -85,14 +85,11 @@ describe("SugerenciaAsignacion (contenedor)", () => {
     expect(await screen.findByText(/Listo, te guardamos/)).toBeInTheDocument();
   });
 
-  it("'Esperar' decide ESPERAR", async () => {
-    mockDecidir.mockResolvedValue({ accion: "ESPERAR", sugerencia: null, siguienteEnOrden: null });
+  it("no muestra el botón 'Esperar'", async () => {
     render(<SugerenciaAsignacion onSeguirRutina={jest.fn()} />);
 
     expect(await screen.findByText("Está libre")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Esperar" }));
-
-    expect(mockDecidir).toHaveBeenCalledWith("ESPERAR");
+    expect(screen.queryByRole("button", { name: "Esperar" })).not.toBeInTheDocument();
   });
 
   it("'Empezar entrenamiento' usa la misma acción que seguir la rutina", async () => {

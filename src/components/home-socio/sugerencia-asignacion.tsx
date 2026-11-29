@@ -24,7 +24,6 @@ export function SugerenciaAsignacion({ onSeguirRutina }: SugerenciaAsignacionPro
       enviando={enviando}
       consultando={consultando}
       onAceptar={() => void decidir("ACEPTAR")}
-      onEsperar={() => void decidir("ESPERAR")}
       onConsultar={consultar}
       onEmpezar={onSeguirRutina}
     />
