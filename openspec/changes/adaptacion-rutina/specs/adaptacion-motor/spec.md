@@ -26,9 +26,10 @@ una regla derivada de la evidencia: es el comportamiento que el sistema ya tení
 habitual siga progresando (D-144).
 
 Cuando la última sesión juzgable logra **1 o 2 repeticiones por encima** del objetivo, el motor **MUST** escalar
-la subida dentro de `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]` con el **piso de un paso**: 1 repetición de sobra
-da el mínimo del rango (que en cargas chicas se resuelve en un paso) y 2 dan un porcentaje mayor dentro del rango.
-Con **3 o más** repeticiones de sobra, el porcentaje **MUST** quedar topado en `INCREMENTO_PCT_MAX`.
+la subida dentro de `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]` con el **piso de un paso**. La escala **MUST** ser
+interpolación lineal: `pct = MIN + (MAX − MIN) × (min(sobra, 3) − 1) / 2`; 1 repetición de sobra = 2 %, 2 = 6 % y
+3 o más = 10 % (topado). La escala es **criterio de ingeniería** (ACSM fija el rango y la condición, no cómo
+escalar dentro del rango; D-145).
 
 Por debajo del objetivo, el motor **MUST NOT** subir: mantiene o descarga según la racha de fallos de D-59.
 
@@ -43,20 +44,23 @@ Por debajo del objetivo, el motor **MUST NOT** subir: mantiene o descarga según
 
 - GIVEN un ejercicio con objetivo de 8 repeticiones y la última sesión registra 9 en todas las series pedidas
 - WHEN el motor evalúa la sugerencia
-- THEN propone `subir` con `INCREMENTO_PCT_MIN` de la carga actual, con piso de un paso
+- THEN propone `subir` con `INCREMENTO_PCT_MIN` (2 %) de la carga actual, con piso de un paso
+- AND con 100 kg y paso 2,5 kg la carga es 102,5 kg (el piso resuelve el 2 % en un paso)
 - AND el motivo menciona las repeticiones de sobra
 
-#### Scenario: Dos repeticiones de sobra suben dentro del rango
+#### Scenario: Dos repeticiones de sobra suben al 6 %
 
 - GIVEN un ejercicio con objetivo de 8 repeticiones y la última sesión registra 10 en todas las series
 - WHEN el motor evalúa
-- THEN propone `subir` con un incremento dentro de `[2 %, 10 %]`, mayor que el de una sola repetición de sobra
+- THEN propone `subir` con un incremento del **6 %** (interpolación lineal)
+- AND con 100 kg y paso 2,5 kg la carga es 105 kg
 
 #### Scenario: Tres o más repeticiones de sobra quedan topadas
 
 - GIVEN un ejercicio con objetivo de 8 repeticiones y la última sesión registra 11 en todas las series
 - WHEN el motor evalúa
 - THEN propone `subir` topado en `INCREMENTO_PCT_MAX` (10 %)
+- AND con 100 kg y paso 2,5 kg la carga es 110 kg
 
 #### Scenario: No cumplir mantiene o descarga
 
@@ -168,9 +172,11 @@ pero **inactivo en producción** hasta que `adaptacion-plan` persista la meta (D
 
 ### Requirement: Descarga reactiva intacta
 
-La descarga reactiva de D-59 **MUST** conservarse: tres sesiones consecutivas con fallo a la misma carga
-**MUST** disparar una descarga de `1 − DESCARGA_FACTOR_CARGA` (default 0.9 → −10 %, heredado de D-59) sobre la carga, ajustada a la grilla
-del paso. Dos fallos seguidos **MUST NOT** descargar. Un acierto **MUST** cortar la racha.
+La descarga reactiva de D-59 **MUST** conservarse: `DESCARGA_FALLOS_CONSECUTIVOS` sesiones consecutivas con
+fallo a la misma carga **MUST** disparar una descarga de `1 − DESCARGA_FACTOR_CARGA` (default 0.9 → −10 %,
+heredado de D-59) sobre la carga, ajustada a la grilla del paso. El umbral **MUST** ser configurable
+(`DESCARGA_FALLOS_CONSECUTIVOS`, default 3, heredado de D-59); con el default, dos fallos seguidos **MUST NOT**
+descargar. Un acierto **MUST** cortar la racha.
 
 #### Scenario: Tres fallos seguidos descargan
 
@@ -180,9 +186,15 @@ del paso. Dos fallos seguidos **MUST NOT** descargar. Un acierto **MUST** cortar
 
 #### Scenario: Dos fallos no descargan
 
-- GIVEN dos sesiones consecutivas con fallo a la misma carga
+- GIVEN dos sesiones consecutivas con fallo a la misma carga y `DESCARGA_FALLOS_CONSECUTIVOS = 3`
 - WHEN el motor evalúa
 - THEN propone `mantener`, sin descarga
+
+#### Scenario: El umbral de fallos es configurable
+
+- GIVEN `DESCARGA_FALLOS_CONSECUTIVOS = 2` y dos sesiones consecutivas con fallo a la misma carga
+- WHEN el motor evalúa
+- THEN propone `descargar`
 
 #### Scenario: Un acierto corta la racha
 
@@ -294,6 +306,7 @@ su fuente en `research.md`, **MUST NOT** ser una constante derivada de la eviden
 | `RIR_VENTANA_TENDENCIA` | 3 | sin respaldo (Robinson 2024 da la dirección, no el número) | sesiones |
 | `USAR_RIR_COMO_SENAL` | true | ingeniería (Hickmott respalda viabilidad, no la elección) | bool |
 | `DESCARGA_FACTOR_CARGA` | 0.9 | heredado de D-59, sin respaldo en `research.md` | factor |
+| `DESCARGA_FALLOS_CONSECUTIVOS` | 3 | heredado de D-59 (hoy `FALLOS_PARA_DESCARGAR`) | entero |
 | `META_POR_DEFECTO` | solo ACSM (null) | proposal §S2 | enum/null |
 | `NIVEL_POR_DEFECTO` | `BASICO` | proposal §S2 | enum |
 
@@ -304,12 +317,12 @@ change, así que no entran al módulo (design).
 
 ## Acceptance Criteria
 
-- **AC-586**: Cumplir exactamente el objetivo sube un paso (`SUBIR_PASO_POR_CUMPLIMIENTO`, base D-59); 1 repetición de sobra da el mínimo del rango con piso de un paso; 2 quedan dentro de `[2 %, 10 %]`; no cumplir no sube.
+- **AC-586**: Cumplir exactamente el objetivo sube un paso (`SUBIR_PASO_POR_CUMPLIMIENTO`, base D-59); 1 repetición de sobra da el mínimo del rango (2 %) con piso de un paso; 2 dan 6 % (interpolación lineal, D-145); no cumplir no sube.
 - **AC-587**: Tres o más repeticiones de sobra quedan topadas en el 10 %.
 - **AC-588**: El RIR se lee solo en la última serie y nunca es gatillo de una sola sesión; se evalúa como tendencia sobre `RIR_VENTANA_TENDENCIA` y solo desplaza el porcentaje dentro del rango: no anula ni dispara una subida.
 - **AC-589**: `RIR_DESFASE_GLOBAL` se aplica a la última serie y es desactivable.
 - **AC-590**: Con `meta = null` o meta `FUERZA`, el RIR no cambia la decisión; con hipertrofia/definición puede modular; el flag `USAR_RIR_COMO_SENAL` apaga el condicional.
-- **AC-591**: Tres fallos seguidos a la misma carga descargan con `DESCARGA_FACTOR_CARGA` (0,9 → −10 %); dos fallos no; un acierto corta la racha; cambiar el factor cambia la carga sugerida.
+- **AC-591**: `DESCARGA_FALLOS_CONSECUTIVOS` (default 3, heredado de D-59) sesiones seguidas a la misma carga descargan con `DESCARGA_FACTOR_CARGA` (0,9 → −10 %); con el default, dos fallos no; un acierto corta la racha; cambiar el factor cambia la carga sugerida; con `DESCARGA_FALLOS_CONSECUTIVOS = 2`, dos fallos descargan.
 - **AC-592**: La subida respeta `nueva carga = última + k × paso` con `k = max(1, redondeo(% × última / paso))` y `paso` = `incrementoSugerido` de la regla `LINEAL` global.
 - **AC-593**: Con 20 kg y paso 2,5, el piso de un paso prevalece sobre el tope del 10 % (resultado 22,5 kg = 12,5 %) y el motivo lo declara.
 - **AC-594**: La promesa de grilla aplica a las subidas; la descarga redondea a múltiplos absolutos del paso y puede dar un peso no usado.
@@ -323,11 +336,11 @@ change, así que no entran al módulo (design).
 
 | Requirement | Escenarios | AC |
 |---|---|---|
-| Cumplimiento como base y sobra como escala | exacto sube un paso, 1 sobra, 2 sobras, 3+ topadas, no cumplir, base apagada | AC-586, AC-587 |
+| Cumplimiento como base y sobra como escala | exacto sube un paso, 1 sobra (2 %), 2 sobras (6 %), 3+ topadas (10 %), no cumplir, base apagada | AC-586, AC-587 |
 | Primera vez sin historial | sin historial | AC-609 |
 | RIR como señal blanda sobre ventana | desplaza al extremo alto, desplaza al extremo bajo, no anula ni dispara, sesión única, última serie, desfase | AC-588, AC-589 |
 | La meta condiciona el RIR | null, fuerza, hipertrofia, flag off | AC-590 |
-| Descarga reactiva intacta | 3 fallos, 2 fallos, acierto corta racha | AC-591 |
+| Descarga reactiva intacta | 3 fallos, 2 fallos, umbral configurable, acierto corta racha | AC-591 |
 | Incremento por grilla del socio | en grilla, carga liviana | AC-592, AC-593 |
 | La descarga redondea a múltiplos absolutos | descarga fuera de grilla usada | AC-594 |
 | Motivo textual en cada sugerencia | subir, mantener, descargar | AC-595 |

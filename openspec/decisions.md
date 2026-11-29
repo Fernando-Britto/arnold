@@ -2049,6 +2049,27 @@ alternativas se descartaron y qué quedó pendiente. El plan dice *qué* se hace
   (contradice D-138 y apoya la regla en un dato ruidoso).
 - **Dónde**: `proposal.md`; `specs/adaptacion-motor/spec.md`; `specs/progresion-sesion/spec.md`.
 
+### D-145 · Escala de la sobra: interpolación lineal entre el mínimo y el máximo
+- **Origen**: Fernando (2026-11-29), a partir de la revisión de las tasks de `adaptacion-rutina`.
+- **Contexto**: D-144 dejó la sobra ACSM como “dentro de `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]`” sin fijar
+  cuánto sube con 2 repeticiones de sobra. El spec solo pedía “un porcentaje mayor” que con 1, así que cualquier
+  valor pasaba el test y la implementación quedaba a criterio de quien escribiera el código. ACSM (2009) fija el
+  rango (2–10 %) y la condición (1–2 repeticiones de sobra), pero **no** la escala dentro del rango.
+- **Decisión**: interpolar linealmente `pct = INCREMENTO_PCT_MIN + (INCREMENTO_PCT_MAX −
+  INCREMENTO_PCT_MIN) × (min(sobra, 3) − 1) / 2`. Resultado: 1 de sobra = 2 %, 2 = 6 %, 3 o más = 10 % (tope).
+  Es **criterio de ingeniería**, no evidencia; se etiqueta `ingenieria` en `FUENTES_PARAMETROS`. Con 100 kg y
+  paso 2,5 kg: 1 de sobra → `k = max(1, round(2/2,5)) = 1` → 102,5 kg; 2 → `k = round(6/2,5) = 2` → 105 kg;
+  3+ → `k = round(10/2,5) = 4` → 110 kg.
+- **Consecuencia**: el test de 2 sobras pasa a exigir 6 % (105 kg con 100 kg/2,5), no solo “mayor que 1 sobra”;
+  el spec y el design fijan los valores. En la misma revisión, `FALLOS_PARA_DESCARGAR` se parametriza como
+  `DESCARGA_FALLOS_CONSECUTIVOS` (default 3, heredado de D-59) para que AC-599 no tenga excepciones.
+- **Por qué**: elimina un valor inventado por implementación, deja una progresión monótona y verificable, y el
+  6 % intermedio es coherente con el rango ACSM sin presentarlo como evidencia.
+- **Alternativas descartadas**: **A. dejar solo el rango** (cada implementación inventa el valor y el test no lo
+  detecta); **B. saltar directo al máximo con 2 sobras** (pierde la escala gradual y hace indistinguibles 2 y 3+);
+  **C. un 6 % fijo documentado como evidencia** (no hay respaldo en `research.md`; se declara ingeniería).
+- **Dónde**: `design.md` §3/§4/§7; `specs/adaptacion-motor/spec.md`; `tasks.md` T-059b/T-059c.
+
 ---
 
 ## 2. Registro de defectos corregidos

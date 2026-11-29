@@ -117,6 +117,7 @@ export interface ParametrosAdaptacion {
   RIR_VENTANA_TENDENCIA: number;             // 3 (criterio de ingeniería) — ver §4
   USAR_RIR_COMO_SENAL: boolean;              // true — ingeniería (Hickmott respalda viabilidad, no la elección)
   DESCARGA_FACTOR_CARGA: number;             // 0.9 — heredado de D-59, sin respaldo en research
+  DESCARGA_FALLOS_CONSECUTIVOS: number;      // 3 — heredado de D-59 (hoy FALLOS_PARA_DESCARGAR)
   META_POR_DEFECTO: Meta | null;             // null — proposal §S2
   NIVEL_POR_DEFECTO: Nivel;                  // "BASICO" — proposal §S2
 }
@@ -138,6 +139,8 @@ Los parámetros de población (`POBLACION_*`) y de rango de repeticiones (`RANGO
 
 ```ts
 // progresion-adaptacion.ts — puro
+// De ./progresion-ejercicio SOLO se importan tipos (import type): en S2 ese archivo importa
+// valores de este módulo y un import de valor acá crearía un ciclo en tiempo de ejecución.
 import type { PrescripcionEjercicio, SesionLeida, TipoSugerencia } from "./progresion-ejercicio";
 import type { Meta, Nivel, ParametrosAdaptacion } from "./parametros-adaptacion";
 
@@ -160,6 +163,11 @@ export function sugerirAdaptacion(
   }
 ): SugerenciaAdaptacion;
 ```
+
+En S1 el motor declara su propio `SesionParaAdaptacion` con las mismas cuatro claves que el `SesionLeida`
+ampliado; S2 hace que `SesionLeida` lo satisfaga estructuralmente. El motor **no** importa valores de
+`progresion-ejercicio` ni de `historial-ejercicio`: define su formateador local de kilos (mismo formato de coma
+decimal) para no arrastrar `@/lib/gym-time` de forma transitiva.
 
 ```ts
 // progresion-ejercicio.ts — SesionLeida ampliado (AC-601, AC-602)
@@ -186,15 +194,18 @@ La regla interna del motor (esquema de decisión):
 1. `sesiones.length === 0` → `primera`, carga `null` (D-59). *El caso "cambio de plan" (hay historial pero nada
    posterior a `planDesde`) sigue viviendo en el adaptador, no en el motor.*
 2. `ultima.carga <= 0` → `mantener`, carga `null` (peso corporal / sin carga: no se inventa).
-3. `rachaDeFallos(sesiones) >= FALLOS_PARA_DESCARGAR` → `descargar` con
+3. `rachaDeFallos(sesiones) >= parametros.DESCARGA_FALLOS_CONSECUTIVOS` → `descargar` con
    `cargaDescargada(ultima.carga, paso, parametros.DESCARGA_FACTOR_CARGA)` (D-59 intacto con el default, AC-591).
 4. `ultima.cumplida`:
    - `sobra = min(repeticionesRealizadas) - prescripcion.repeticiones`.
    - `sobra === 0` y `SUBIR_PASO_POR_CUMPLIMIENTO` → `subir` de **un paso** (`k = 1`) (D-144, AC-586).
-   - `sobra === 1` → `subir` con `INCREMENTO_PCT_MIN` y piso de un paso.
-   - `sobra === 2` → `subir` dentro de `[min, max]` (mayor que para `sobra === 1`).
-   - `sobra >= 3` → `subir` topado en `INCREMENTO_PCT_MAX`.
+   - `sobra === 1` → `subir` con `INCREMENTO_PCT_MIN` (2 %) y piso de un paso.
+   - `sobra === 2` → `subir` con **6 %** (interpolación lineal, D-145).
+   - `sobra >= 3` → `subir` topado en `INCREMENTO_PCT_MAX` (10 %).
+   - Escala: `pct = MIN + (MAX − MIN) × (min(sobra, 3) − 1) / 2`; es **criterio de ingeniería** (ACSM fija el
+     rango y la condición, no la escala) y así se etiqueta en `FUENTES_PARAMETROS` (D-145).
    - En todos los `subir`: `nueva = última + k × paso`, `k = max(1, redondeo(% × última / paso))` (D-141, AC-592).
+     Con 100 kg y paso 2,5: 1 de sobra → 102,5 kg; 2 de sobra → 105 kg; 3+ → 110 kg.
    - Si `meta` habilita RIR y `USAR_RIR_COMO_SENAL`, la tendencia de RIR de la ventana desplaza el `%` dentro
      del rango (nunca anula ni dispara, AC-588/AC-590).
 5. Si no cumple y no hay descarga → `mantener` (AC-586, "no cumplir no sube").
@@ -214,23 +225,31 @@ Fuente y etiqueta por parámetro (se materializa como `FUENTES_PARAMETROS` en `p
 | `RIR_VENTANA_TENDENCIA` | `3` | **sin respaldo** (Robinson 2024 da la dirección, no el número) | ingenieria |
 | `USAR_RIR_COMO_SENAL` | `true` | Hickmott 2022 respalda que autorregular es **viable**, no que haya que usar el RIR así | ingenieria |
 | `DESCARGA_FACTOR_CARGA` | `0.9` | **heredado de D-59**, sin respaldo en `research.md` (Bell habla de reducir volumen; D-59 reduce carga) | heredado |
+| `DESCARGA_FALLOS_CONSECUTIVOS` | `3` | **heredado de D-59** (hoy `FALLOS_PARA_DESCARGAR`) | heredado |
 | `META_POR_DEFECTO` | `null` | proposal §S2 (D-138) | heredado |
 | `NIVEL_POR_DEFECTO` | `"BASICO"` | proposal §S2 | heredado |
 
 **Cada parámetro declarado tiene consumidor.** El motor solo declara lo que su esquema de decisión lee (§3):
 `SUBIR_PASO_POR_CUMPLIMIENTO` y `REPS_SOBRANTES_PARA_SUBIR` e `INCREMENTO_PCT_MIN/MAX` (regla 4),
 `RIR_DESFASE_GLOBAL` y `RIR_SERIE_DE_LECTURA` (lectura de la tendencia), `RIR_VENTANA_TENDENCIA` (ventana),
-`USAR_RIR_COMO_SENAL` (condicional), `DESCARGA_FACTOR_CARGA` (regla 3), `META_POR_DEFECTO` y
-`NIVEL_POR_DEFECTO` (defaults cuando `opciones` es `undefined`).
+`USAR_RIR_COMO_SENAL` (condicional), `DESCARGA_FACTOR_CARGA` y `DESCARGA_FALLOS_CONSECUTIVOS` (regla 3),
+`META_POR_DEFECTO` y `NIVEL_POR_DEFECTO` (defaults cuando `opciones` es `undefined`).
+
+**Escala de la sobra (D-145).** `pct = INCREMENTO_PCT_MIN + (INCREMENTO_PCT_MAX −
+INCREMENTO_PCT_MIN) × (min(sobra, 3) − 1) / 2`. Resultado: 1 de sobra = 2 %, 2 = 6 %, 3+ = 10 %. Es
+**criterio de ingeniería sin respaldo** en `research.md`: ACSM fija el rango y la condición, no la escala. Se
+etiqueta `ingenieria` en `FUENTES_PARAMETROS` y se fija en D-145.
 
 **Conexión real de la descarga.** `cargaDescargada` pasa a recibir el factor como tercer argumento con default
 `FACTOR_DESCARGA` (0.9): la constante queda como default del parámetro, sin segunda fuente de verdad. El adaptador
-le pasa `DESCARGA_FACTOR_CARGA`. Un test verifica que cambiar el parámetro cambia la carga sugerida (AC-591).
+le pasa `DESCARGA_FACTOR_CARGA`. El umbral de fallos usa `DESCARGA_FALLOS_CONSECUTIVOS` (default 3, heredado de
+D-59); `FALLOS_PARA_DESCARGAR` queda como alias del default para no romper imports. Un test verifica que cambiar
+el factor cambia la carga sugerida y que bajar el umbral a 2 descarga con dos fallos (AC-591).
 
 **Resolución de la pregunta abierta 1 — `RIR_VENTANA_TENDENCIA`**: se propone default `3`, etiquetado
 **"criterio de ingeniería sin respaldo"** en `FUENTES_PARAMETROS` (research §3.2 da la dirección "tendencia,
 nunca un dato puntual" pero **no** fija cuántas sesiones; §3.9 confirma que la detección de estancamiento tampoco
-tiene consenso). `3` coincide con `FALLOS_PARA_DESCARGAR` y mantiene una ventana corta (menos ruido, más
+tiene consenso). `3` coincide con `DESCARGA_FALLOS_CONSECUTIVOS` y mantiene una ventana corta (menos ruido, más
 sensibilidad). **Impacto nulo en producción de este change**: con `meta = null` el RIR no se lee, así que el valor
 solo queda probado en S1 y se activa cuando `adaptacion-plan` persista la meta. **Resuelta por Fernando el
 2026-11-29: default 3, sin configuración explícita obligatoria** (§9).
@@ -307,19 +326,20 @@ por sesión.
 | Capa | Qué se prueba | Enfoque |
 |---|---|---|
 | Caracterización | comportamiento D-59 que no cambia | `progresion-adaptacion.test.ts`: primera vez, subir exacto (+1 paso), mantener 1 y 2 fallos, descarga 3 fallos, acierto corta racha, cambio de plan, sin carga. **Asertan `tipo` + `carga`, no `motivo`.** Se escriben y se corren **antes** del reemplazo; el motor nuevo debe dejarlos verdes |
-| S1 · ACSM | sobra 1 / 2 / 3+ y cumplir exacto | escenarios de `specs/adaptacion-motor/spec.md` (AC-586, AC-587) |
+| S1 · ACSM | sobra 1 / 2 / 3+ y cumplir exacto | escenarios de `specs/adaptacion-motor/spec.md` (AC-586, AC-587): 2 % / 6 % / 10 %; con 100 kg y paso 2,5 → 102,5 / 105 / 110 kg |
 | S1 · Grilla | `última + k × paso`, piso sobre tope (20 kg → 22,5 kg = 12,5 %) | AC-592, AC-593 |
 | S1 · RIR | desplaza al extremo alto/bajo, no anula ni dispara, última serie, desfase desactivable, meta fuerza ignora, flag off | AC-588, AC-589, AC-590 |
 | S1 · Determinismo | dos invocaciones idénticas → misma salida | AC-596 |
 | S2 · Lectura ampliada | `SesionLeida` expone `repeticionesRealizadas` y `rirUltimaSerie`; calentamiento y drop no aportan | AC-601, AC-602 |
 | S2 · Contrato | `GET/POST /api/sesiones` conservan `sugerencias`/`ultimasVeces` y `{ tipo, carga, motivo }` | AC-603 |
 | S2 · Regresión | descarga reactiva igual que antes; quien registra lo prescrito recibe `subir` | AC-605, AC-608 |
-| S1 · Descarga | factor configurable y conectado | cambiar `DESCARGA_FACTOR_CARGA` cambia la carga sugerida (AC-591) |
+| S1 · Descarga | factor y umbral configurables y conectados | cambiar `DESCARGA_FACTOR_CARGA` cambia la carga; con `DESCARGA_FALLOS_CONSECUTIVOS = 2`, dos fallos descargan (AC-591) |
 | S1 · Contrato de parámetros | cada clave declarada tiene consumidor | test: `PARAMETROS_POR_DEFECTO`, `FUENTES_PARAMETROS` y `CONSUMIDORES_PARAMETROS` tienen exactamente las mismas claves (AC-599) |
 | Mutación | invertir el criterio de sobra (R2) | debe hacer fallar los casos de 1 y 3 reps de sobra; quitar el piso de un paso debe hacer fallar el caso de 20 kg; desconectar `rachaDeFallos` debe hacer fallar la descarga |
 
-**Constructor de historiales sintéticos**: un helper de test (`historialSintetico(...)`) que arma `SesionLeida[]`
-con series de trabajo (`carga`, `repeticiones`, `rir`) y, opcionalmente, drop/calentamiento, para que los
+**Constructor de historiales sintéticos**: un helper de test (`historialSintetico(...)`) que arma
+`SesionParaAdaptacion[]` en S1 (estructuralmente igual a `SesionLeida[]` en S2) con series de trabajo (`carga`,
+`repeticiones`, `rir`) y, opcionalmente, drop/calentamiento, para que los
 escenarios no repitan armar arrays a mano. Puro, determinista, sin timers ni base.
 
 **Motivos y tests.** El caso **cumplió exacto conserva el texto actual**
@@ -345,12 +365,22 @@ que el de descarga declare además el porcentaje (ya lo hace). Esto minimiza el 
 
 ## 8. Orden de commits y rollback
 
-Dos commits, uno por slice:
+El pronóstico de carga de `tasks.md` fija los grupos, porque S1 no entra en 400 líneas con un solo commit. La
+unidad de revisión es el **grupo de tareas**, no el slice:
 
-- **Commit S1** (`progresion-adaptacion.ts` + `parametros-adaptacion.ts` + sus tests): no toca producción, no
-  tiene llamantes todavía. `npx tsc --noEmit` y `npm run lint` verdes en los archivos nuevos.
-- **Commit S2** (`progresion-ejercicio.ts` + su test + los 6 archivos de tests con el motivo viejo): el único
-  archivo de producción tocado es `progresion-ejercicio.ts`, que **no tiene** trabajo paralelo de Fernando.
+- **C1 · S1** (`parametros-adaptacion.ts` + `progresion-adaptacion.test.ts` con la caracterización): T-059a +
+  T-059b. No toca producción; no tiene llamantes todavía.
+- **C2 · S1** (`progresion-adaptacion.ts` + el resto de su test): T-059c. Si la medición supera 400 líneas, se
+  parte en C2a (motor ACSM/grilla/descarga) y C2b (motivos/determinismo/factor de descarga).
+- **C3 · S1** (el mismo motor y test): T-059d + T-059e. Cierra S1 con `npx tsc --noEmit` y `npm run lint`
+  verdes.
+- **C4 · S2** (`progresion-ejercicio.ts` + su test): T-059f.
+- **C5 · S2** (`progresion-ejercicio.ts` + su test + los 6 archivos de motivos solo si fallan): T-059g + T-059h.
+  El único archivo de producción tocado es `progresion-ejercicio.ts`, que **no tiene** trabajo paralelo de
+  Fernando.
+
+Cada grupo se mide con `git add -N` + `git diff --shortstat` y debe quedar ≤400 líneas. El agente no commitea:
+Fernando revisa y commitea cada grupo.
 
 **Minimizar el diff en `sesion-de-entrenamiento.ts`**: con la decisión D-d, el cableado (`seguimientoDeEjercicios`)
 ya pasa todo lo que el motor necesita (`sesiones` agrupadas, prescripción, `incremento` = paso, `updatedAt` =
@@ -362,7 +392,7 @@ antes de S2 (R4 del proposal).
 **Rollback**:
 - Revertir S2 devuelve la sugerencia al criterio D-59 (`sugerirProximaCarga` anterior); no hay migración ni datos
   creados, revert limpio.
-- Revertir S1 borra los dos archivos nuevos y sus tests; sin rastro en base ni schema.
+- Revertir S1 borra los tres archivos nuevos (parámetros, motor y test); sin rastro en base ni schema.
 
 ## 9. Riesgos y decisiones
 
@@ -382,6 +412,10 @@ antes de S2 (R4 del proposal).
   regresión dedicado.
 - **R7 · Regresión de quien registra lo prescrito**: cubierto por D-144 (`SUBIR_PASO_POR_CUMPLIMIENTO` default
   `true`) y por el test de caracterización de "subir exacto".
+- **R8 · Ciclo de imports entre motor y adaptador**: en S2 `progresion-ejercicio.ts` importa valores de
+  `progresion-adaptacion.ts`; el motor importa de `./progresion-ejercicio` **solo tipos** (`import type`) y no
+  importa valores de `historial-ejercicio`. Se verifica con el grep de pureza, `npx tsc --noEmit` y la suite
+  completa; un ciclo de valor sería un fallo en tiempo de ejecución.
 
 ### Decisiones de Fernando (2026-11-29)
 
@@ -392,5 +426,7 @@ antes de S2 (R4 del proposal).
    `@prisma/client`. Se acopla cuando `adaptacion-plan` persista el nivel.
 3. **Textos de los motivos**: el caso exacto conserva el texto actual; sobra y piso de un paso usan los textos de
    §7. El design fija la redacción; queda como referencia para S1.
+4. **Escala de la sobra (D-145)**: interpolación lineal `pct = MIN + (MAX − MIN) × (min(sobra, 3) − 1) / 2`;
+   1 → 2 %, 2 → 6 %, 3+ → 10 %. Es criterio de ingeniería, no evidencia.
 
 No quedan preguntas abiertas de producto en esta fase.
