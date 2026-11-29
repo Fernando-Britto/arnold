@@ -5,7 +5,14 @@ const d = (pathname: string, session: SessionState, method: HttpMethod = "GET") 
   decideAccess({ pathname, method, session });
 
 describe("decideAccess", () => {
-  it.each(["/login", "/api/auth/login", "/api/auth/logout"])("%s es pública", (p) => {
+  it.each([
+    "/login",
+    "/api/auth/login",
+    "/api/auth/logout",
+    "/api/auth/forgot-password",
+    "/api/auth/reset-password",
+    "/cuenta/recuperar",
+  ])("%s es pública", (p) => {
     expect(d(p, "none", "POST")).toEqual({ type: "next" });
   });
 

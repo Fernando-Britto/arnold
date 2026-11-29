@@ -14,6 +14,7 @@ export function buildUsuario(overrides: Partial<Usuario> = {}): Usuario {
     password: "hash-de-prueba",
     rol: Rol.SOCIO,
     estado: EstadoUsuario.ACTIVO,
+    debeCambiarPassword: false,
     createdAt: fixedDate(),
     updatedAt: fixedDate(),
     deletedAt: null,

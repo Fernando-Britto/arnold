@@ -1,11 +1,11 @@
-import { handleLoginRequest } from './auth';
-import { hashPassword, verifyJWT } from '@/lib/auth';
+import { handleLoginRequest, handleChangePassword } from './auth';
+import { comparePassword, hashPassword, verifyJWT } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { recordAccessAttempt } from '@/lib/audit';
 
 jest.mock('@/lib/db', () => ({
   prisma: {
-    usuario: { findFirst: jest.fn() },
+    usuario: { findFirst: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     // El login también emite el refresh token (P-20): issueRefreshToken → refreshToken.create.
     refreshToken: { create: jest.fn() },
   },
@@ -14,12 +14,16 @@ jest.mock('@/lib/audit', () => ({ recordAccessAttempt: jest.fn() }));
 const audit = recordAccessAttempt as jest.Mock;
 const ctx = { ip: '1.2.3.4', userAgent: 'UA' };
 const findFirst = prisma.usuario.findFirst as jest.Mock;
+const findUnique = prisma.usuario.findUnique as jest.Mock;
+const updateUsuario = prisma.usuario.update as jest.Mock;
 const createRefreshToken = prisma.refreshToken.create as jest.Mock;
 
 let hash: string;
 beforeAll(async () => { hash = await hashPassword('Secreta123'); });
 beforeEach(() => {
   findFirst.mockReset();
+  findUnique.mockReset();
+  updateUsuario.mockReset();
   audit.mockReset();
   createRefreshToken.mockReset();
   createRefreshToken.mockResolvedValue({ id: 'rt-1' });
@@ -27,7 +31,8 @@ beforeEach(() => {
 
 const usuario = (over = {}) => ({
   id: 'u1', nombre: 'Ana', email: 'recepcion@arnold.gym',
-  password: hash, rol: 'RECEPCIONISTA', estado: 'ACTIVO', deletedAt: null, ...over,
+  password: hash, rol: 'RECEPCIONISTA', estado: 'ACTIVO', deletedAt: null,
+  debeCambiarPassword: false, ...over,
 });
 
 describe('handleLoginRequest', () => {
@@ -81,7 +86,7 @@ describe('handleLoginRequest', () => {
     const r = await handleLoginRequest({ email: 'recepcion@arnold.gym', password: 'Secreta123' });
     expect(r.status).toBe(200);
     if (r.status !== 200) return;
-    expect(r.body).toEqual({ success: true, role: 'RECEPCIONISTA' });
+    expect(r.body).toEqual({ success: true, role: 'RECEPCIONISTA', debeCambiarPassword: false });
     const p = verifyJWT(r.token)!;
     expect(p).toMatchObject({ sub: 'u1', rol: 'RECEPCIONISTA' });
     expect(p.jti).toBeDefined();
@@ -140,5 +145,59 @@ describe('handleLoginRequest', () => {
       const r = await handleLoginRequest({ ...creds, password: 'mala' }, ctx);
       expect(r).toMatchObject({ status: 401, body: { code: 'AUTH_INVALID' } });
     });
+  });
+});
+
+describe('handleChangePassword', () => {
+  const base = { usuarioId: 'u1', actual: 'Secreta123', nueva: 'NuevaClave1' };
+
+  it('401 si la contraseña actual no es correcta', async () => {
+    findUnique.mockResolvedValue(usuario());
+    const r = await handleChangePassword({ ...base, actual: 'mala' });
+    expect(r).toMatchObject({ status: 401, body: { code: 'AUTH_INVALID' } });
+    expect(updateUsuario).not.toHaveBeenCalled();
+  });
+
+  it('400 si la contraseña nueva es demasiado corta', async () => {
+    const r = await handleChangePassword({ ...base, nueva: 'corta' });
+    expect(r).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(updateUsuario).not.toHaveBeenCalled();
+  });
+
+  it('400 si la contraseña nueva es igual a la actual', async () => {
+    const r = await handleChangePassword({ ...base, nueva: 'Secreta123' });
+    expect(r).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(updateUsuario).not.toHaveBeenCalled();
+  });
+
+  it('200: guarda el hash nuevo y apaga debeCambiarPassword', async () => {
+    findUnique.mockResolvedValue(usuario({ debeCambiarPassword: true }));
+    updateUsuario.mockResolvedValue({});
+    const r = await handleChangePassword(base);
+    expect(r).toEqual({ status: 200, body: { success: true } });
+
+    expect(updateUsuario).toHaveBeenCalledTimes(1);
+    const { where, data } = updateUsuario.mock.calls[0][0];
+    expect(where).toEqual({ id: 'u1' });
+    expect(data.debeCambiarPassword).toBe(false);
+    expect(data.password).not.toBe('NuevaClave1');
+    await expect(comparePassword('NuevaClave1', data.password)).resolves.toBe(true);
+  });
+
+  it('401 si el usuario no existe, está borrado o inactivo', async () => {
+    for (const stored of [null, usuario({ deletedAt: new Date() }), usuario({ estado: 'INACTIVO' })]) {
+      findUnique.mockResolvedValue(stored);
+      const r = await handleChangePassword(base);
+      expect(r).toMatchObject({ status: 401, body: { code: 'AUTH_INVALID', message: 'Sesión inválida' } });
+    }
+    expect(updateUsuario).not.toHaveBeenCalled();
+  });
+
+  it('400 si la nueva supera el límite de bcrypt (72)', async () => {
+    const r = await handleChangePassword({ ...base, nueva: 'x'.repeat(73) });
+    expect(r).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+    expect(findUnique).not.toHaveBeenCalled();
   });
 });

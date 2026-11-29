@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { StaffRail } from "./staff-rail";
 
 const mockPush = jest.fn();
@@ -25,7 +25,7 @@ describe("StaffRail (zonas por rol)", () => {
   it("ADMINISTRADOR ve los 9 destinos con sus rutas", () => {
     mockUseAuth.mockReturnValue(asRol("ADMINISTRADOR"));
     render(<StaffRail activeSection="ejercicios" />);
-    expect(screen.getAllByRole("link")).toHaveLength(9);
+    expect(screen.getAllByRole("link")).toHaveLength(10);
     expect(screen.getByRole("link", { name: "Hoy" })).toHaveAttribute("href", "/home-interno");
     expect(screen.getByRole("link", { name: "Clientes" })).toHaveAttribute("href", "/clientes");
     expect(screen.getByRole("link", { name: "Pagos" })).toHaveAttribute("href", "/pagos");
@@ -45,7 +45,7 @@ describe("StaffRail (zonas por rol)", () => {
   it("RECEPCIONISTA ve su trabajo real: Clientes, Pagos y Cierres", () => {
     mockUseAuth.mockReturnValue(asRol("RECEPCIONISTA"));
     render(<StaffRail activeSection="pagos" />);
-    expect(screen.getAllByRole("link")).toHaveLength(4);
+    expect(screen.getAllByRole("link")).toHaveLength(5);
     expect(screen.getByRole("link", { name: "Clientes" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Pagos" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Cierres de caja" })).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe("StaffRail (zonas por rol)", () => {
   it("INSTRUCTOR ve Inicio + Rutinas y Ejercicios, y no ve zonas vacías", () => {
     mockUseAuth.mockReturnValue(asRol("INSTRUCTOR"));
     render(<StaffRail activeSection="rutinas" />);
-    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(screen.getAllByRole("link")).toHaveLength(4);
     expect(screen.queryByText("Caja")).not.toBeInTheDocument();
     expect(screen.queryByText("Socios")).not.toBeInTheDocument();
     expect(screen.getByText("Entrenamiento")).toBeInTheDocument();
@@ -72,7 +72,8 @@ describe("StaffRail (zonas por rol)", () => {
   it("sin usuario no muestra destinos", () => {
     mockUseAuth.mockReturnValue({ user: null });
     render(<StaffRail activeSection="ejercicios" />);
-    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    const nav = screen.getByRole("navigation");
+    expect(within(nav).queryAllByRole("link")).toHaveLength(0);
   });
 
   it.each(["RECEPCIONISTA", "INSTRUCTOR", "SOCIO"])(

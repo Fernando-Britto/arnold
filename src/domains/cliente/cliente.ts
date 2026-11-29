@@ -277,8 +277,7 @@ export class ClienteRepository {
       );
     }
 
-    // Create Usuario with temporary password (hashed)
-    // User must change password on first login (TODO: T-013 auth flow)
+    // Create Usuario with temporary password (hashed); must be changed on first login.
     const tempPassword = generateTemporaryPassword();
     const hashedPassword = await this.hashPassword(tempPassword);
     const pinHash = data.pin ? await this.hashPassword(data.pin) : undefined;
@@ -294,6 +293,8 @@ export class ClienteRepository {
             email: data.email.trim().toLowerCase(),
             password: hashedPassword,
             rol: "SOCIO" as const,
+            // Primer ingreso: debe reemplazar la contraseña temporal enviada por correo.
+            debeCambiarPassword: true,
           },
         });
         // Prisma setea id y fechaAlta

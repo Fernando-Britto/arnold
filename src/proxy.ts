@@ -20,6 +20,8 @@ const RATE_LIMITED_AUTH: { prefix: string; limit: number }[] = [
   { prefix: "/api/auth/login", limit: 8 },
   { prefix: "/api/auth/logout", limit: 8 },
   { prefix: "/api/auth/refresh", limit: 30 },
+  { prefix: "/api/auth/forgot-password", limit: 5 },
+  { prefix: "/api/auth/reset-password", limit: 10 },
 ];
 
 export async function proxy(request: NextRequest, event?: NextFetchEvent) {
@@ -51,6 +53,7 @@ export async function proxy(request: NextRequest, event?: NextFetchEvent) {
   // 1. Autenticación
   let session: SessionState = "none";
   let userId = "";
+  let debeCambiarPassword = false;
   const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
   if (token) {
     const payload = verifyJWT(token);
@@ -64,9 +67,23 @@ export async function proxy(request: NextRequest, event?: NextFetchEvent) {
     if (user && user.estado === "ACTIVO" && !user.deletedAt && !revoked) {
       session = { rol: user.rol as UserRole };
       userId = user.id;
+      debeCambiarPassword = user.debeCambiarPassword;
     } else {
       session = "invalid";
     }
+  }
+
+  // 1.b Primer ingreso: hasta cambiar la contraseña temporal solo se puede ir a esa pantalla.
+  // /api/auth/logout y /api/auth/refresh ya salieron antes por isPublicPath.
+  const RUTAS_CAMBIO_PASSWORD = new Set(["/cuenta/contrasena", "/api/auth/password"]);
+  if (debeCambiarPassword && !RUTAS_CAMBIO_PASSWORD.has(pathname)) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { code: "PASSWORD_CHANGE_REQUIRED", message: "Tenés que cambiar la contraseña antes de continuar" },
+        { status: 403 }
+      );
+    }
+    return NextResponse.redirect(new URL("/cuenta/contrasena", request.url));
   }
 
   // 2. Autorización

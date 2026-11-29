@@ -32,6 +32,10 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
+      if (data.debeCambiarPassword === true) {
+        navigateTo("/cuenta/contrasena");
+        return;
+      }
       navigateTo(
         postLoginRoute(
           new URLSearchParams(window.location.search).get("from"),
@@ -69,6 +73,10 @@ export default function LoginPage() {
           className="w-full rounded-lg bg-brand-strong py-2 font-bold text-surface hover:bg-brand-deep disabled:opacity-60">
           {loading ? "Ingresando…" : "Ingresar"}
         </button>
+
+        <a href="/cuenta/recuperar" className="mt-4 block text-center text-sm text-ink-soft hover:text-ink">
+          ¿Olvidaste tu contraseña?
+        </a>
       </form>
     </main>
   );

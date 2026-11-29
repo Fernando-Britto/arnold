@@ -83,3 +83,12 @@ describe("LoginPage", () => {
     });
   });
 });
+
+describe("LoginPage — primer ingreso", () => {
+  it("con debeCambiarPassword navega a /cuenta/contrasena e ignora ?from=", async () => {
+    window.history.replaceState({}, "", "/login?from=%2Fclientes");
+    fetchMock.mockResolvedValue(res(200, { success: true, role: "SOCIO", debeCambiarPassword: true }));
+    await submit();
+    expect(navigateTo).toHaveBeenCalledWith("/cuenta/contrasena");
+  });
+});

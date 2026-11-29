@@ -16,7 +16,15 @@ export type AccessDecision =
 // refresh también: se llama justamente cuando el access token venció; la credencial es el
 // refresh token (cookie aparte), que valida el propio handler (P-20).
 // P-10: se quitó /api/auth/register: no hay auto-registro público y la ruta no existe.
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/logout", "/api/auth/refresh"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/refresh",
+  "/api/auth/forgot-password",
+  "/api/auth/reset-password",
+  "/cuenta/recuperar",
+];
 
 export const isPublicPath = (p: string) =>
   PUBLIC_PATHS.some((x) => p === x || p.startsWith(`${x}/`));

@@ -34,11 +34,11 @@ describe('POST /api/auth/login', () => {
   });
 
   it('200: setea la cookie de sesión con los flags del spec', async () => {
-    mockLogin.mockResolvedValue({ status: 200, token: 'jwt-x', body: { success: true, role: 'RECEPCIONISTA' } });
+    mockLogin.mockResolvedValue({ status: 200, token: 'jwt-x', body: { success: true, role: 'RECEPCIONISTA', debeCambiarPassword: false } });
     const res = await loginPOST(req({ email: 'a@b.c', password: 'x' }));
 
     expect(res.status).toBe(200);
-    expect(await res.clone().json()).toEqual({ success: true, role: 'RECEPCIONISTA' });
+    expect(await res.clone().json()).toEqual({ success: true, role: 'RECEPCIONISTA', debeCambiarPassword: false });
     const cookie = res.headers.get('set-cookie')!;
     expect(cookie).toContain(`${AUTH_COOKIE_NAME}=jwt-x`);
     expect(cookie).toMatch(/HttpOnly/i);

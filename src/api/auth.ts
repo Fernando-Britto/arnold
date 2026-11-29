@@ -25,7 +25,7 @@ const ERRORS = {
 
 type ErrorCode = keyof typeof ERRORS;
 export type LoginResult =
-  | { status: 200; token: string; refreshToken?: string; body: { success: true; role: Rol } }
+  | { status: 200; token: string; refreshToken?: string; body: { success: true; role: Rol; debeCambiarPassword: boolean } }
   | { status: 400 | 401 | 403; body: { code: ErrorCode; message: string; recoverable: boolean } };
 
 export type RefreshResult =
@@ -80,7 +80,69 @@ export async function handleLoginRequest(body: unknown, context: AuditContext = 
     console.error('[AUTH] no se pudo emitir el refresh token:', error);
   }
   await recordAccessAttempt({ usuarioId: usuario.id, accion: 'LOGIN', resultado: 'ALLOW', context });
-  return { status: 200, token, refreshToken, body: { success: true, role: usuario.rol } };
+  return {
+    status: 200,
+    token,
+    refreshToken,
+    body: { success: true, role: usuario.rol, debeCambiarPassword: usuario.debeCambiarPassword },
+  };
+}
+
+export type ChangePasswordResult =
+  | { status: 200; body: { success: true } }
+  | { status: 400 | 401; body: { code: string; message: string; recoverable: boolean } };
+
+const CHANGE_PASSWORD_ERRORS = {
+  REQUIRED: { code: 'VALIDATION_ERROR', message: 'Completá la contraseña actual y la nueva', recoverable: true },
+  TOO_SHORT: { code: 'VALIDATION_ERROR', message: 'La contraseña nueva debe tener al menos 8 caracteres', recoverable: true },
+  TOO_LONG: { code: 'VALIDATION_ERROR', message: 'La contraseña nueva es demasiado larga', recoverable: true },
+  SAME: { code: 'VALIDATION_ERROR', message: 'La contraseña nueva debe ser distinta de la actual', recoverable: true },
+  INVALID_SESSION: { code: 'AUTH_INVALID', message: 'Sesión inválida', recoverable: true },
+  WRONG_CURRENT: { code: 'AUTH_INVALID', message: 'La contraseña actual no es correcta', recoverable: true },
+} as const;
+
+function changePasswordFail(
+  error: (typeof CHANGE_PASSWORD_ERRORS)[keyof typeof CHANGE_PASSWORD_ERRORS],
+  status: 400 | 401
+): ChangePasswordResult {
+  return { status, body: { ...error } };
+}
+
+/**
+ * POST /api/auth/password: el usuario autenticado cambia su propia contraseña.
+ * No revoca tokens ni sesiones: el cambio aplica a la sesión actual y las próximas.
+ * Las contraseñas nunca se recortan; solo se rechaza una que sea todo espacios.
+ */
+export async function handleChangePassword(input: {
+  usuarioId: string;
+  actual: unknown;
+  nueva: unknown;
+}): Promise<ChangePasswordResult> {
+  const { usuarioId, actual, nueva } = input;
+  if (
+    typeof actual !== 'string' || typeof nueva !== 'string' ||
+    !actual.trim() || !nueva.trim()
+  ) {
+    return changePasswordFail(CHANGE_PASSWORD_ERRORS.REQUIRED, 400);
+  }
+  if (nueva.length < 8) return changePasswordFail(CHANGE_PASSWORD_ERRORS.TOO_SHORT, 400);
+  if (nueva.length > 72) return changePasswordFail(CHANGE_PASSWORD_ERRORS.TOO_LONG, 400);
+  if (nueva === actual) return changePasswordFail(CHANGE_PASSWORD_ERRORS.SAME, 400);
+
+  const usuario = await prisma.usuario.findUnique({ where: { id: usuarioId } });
+  if (!usuario || usuario.deletedAt || usuario.estado !== 'ACTIVO') {
+    return changePasswordFail(CHANGE_PASSWORD_ERRORS.INVALID_SESSION, 401);
+  }
+
+  const valid = await comparePassword(actual, usuario.password);
+  if (!valid) return changePasswordFail(CHANGE_PASSWORD_ERRORS.WRONG_CURRENT, 401);
+
+  const hashed = await hashPassword(nueva);
+  await prisma.usuario.update({
+    where: { id: usuarioId },
+    data: { password: hashed, debeCambiarPassword: false },
+  });
+  return { status: 200, body: { success: true } };
 }
 
 const REFRESH_ERROR = {

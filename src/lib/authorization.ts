@@ -34,6 +34,8 @@ const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
     // Sugerencia de espera y decisión obligatoria (D-99): el socio decide sobre lo propio.
     '/api/asignaciones': ['GET', 'POST'],
     '/api/auth/logout': ['POST'],
+    '/api/auth/password': ['POST'],
+    '/cuenta/contrasena': ['GET'],
   },
 },
 INSTRUCTOR: {
@@ -50,6 +52,8 @@ INSTRUCTOR: {
     '/api/asignaciones': ['GET'], // consulta la sugerencia de un socio (D-99)
     '/api/reasignaciones': ['GET', 'POST'], // P-61: panel de sesiones en curso y reasignación (D-126)
     '/api/auth/logout': ['POST'],
+    '/api/auth/password': ['POST'],
+    '/cuenta/contrasena': ['GET'],
   },
 },
 RECEPCIONISTA: {
@@ -67,6 +71,8 @@ RECEPCIONISTA: {
     '/api/pagos': ['GET', 'POST'],
     '/api/cierres': ['GET', 'POST'],
     '/api/auth/logout': ['POST'],
+    '/api/auth/password': ['POST'],
+    '/cuenta/contrasena': ['GET'],
   },
 },
   ADMINISTRADOR: {

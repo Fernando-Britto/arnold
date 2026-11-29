@@ -21,6 +21,8 @@ model Usuario {
   password      String   // cifrada
   rol           Rol      @default(SOCIO)
   estado        EstadoUsuario @default(ACTIVO)
+  /// Alta con contraseña temporal (recepción): el primer ingreso exige cambiarla.
+  debeCambiarPassword Boolean @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   deletedAt     DateTime?
@@ -35,6 +37,7 @@ model Usuario {
 
   // Sesiones extendidas (P-20)
   refreshTokens RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
 
   @@index([email])
   @@index([rol])
@@ -775,9 +778,20 @@ model RefreshToken {
   @@index([expiresAt])
 }
 
-// ============================================================================
-// ASIGNACIÓN DE EJERCICIO (Etapa 4: reservas y ocupación del motor de espera)
-// ============================================================================
+/// Token de "olvidé mi contraseña": se guarda hasheado, es de un solo uso y vence.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuarioId String
+  /// SHA-256 del token opaco. Nunca se guarda ni se loguea el token en claro.
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([usuarioId])
+  @@index([expiresAt])
+}
 
 /// `VENCIDA` no se persiste: se deriva de `RESERVADA` con `venceEn <= ahora` (D-96, D-105).
 enum EstadoAsignacion {

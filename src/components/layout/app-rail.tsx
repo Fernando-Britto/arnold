@@ -2,7 +2,7 @@
 
 import React from "react";
 import type { LucideIcon } from "lucide-react";
-import { LogOut, PanelLeft } from "lucide-react";
+import { KeyRound, LogOut, PanelLeft } from "lucide-react";
 import { alternarRail } from "@/lib/rail";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -141,6 +141,13 @@ export function RailFooter({
         <p className="truncate text-sm font-semibold text-ink">{nombre}</p>
         <p className="text-meta font-medium text-ink-disabled">{rol}</p>
       </div>
+      <a
+        href="/cuenta/contrasena"
+        aria-label="Cambiar contraseña"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-subtle hover:text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+      >
+        <KeyRound className="h-[18px] w-[18px]" aria-hidden="true" />
+      </a>
       <button
         type="button"
         aria-label="Cerrar sesión"

@@ -820,6 +820,7 @@ describe("ClienteRepository", () => {
       expect(mockPrisma.usuario.create).not.toHaveBeenCalled();
       expect(mockPrisma.socio.create).not.toHaveBeenCalled();
       expect(tx.socio.create.mock.calls[0][0].data.usuarioId).toBe("user-1");
+      expect(tx.usuario.create.mock.calls[0][0].data.debeCambiarPassword).toBe(true);
     });
 
     it("si falla la creación del Socio el error sale tal cual (la transacción deshace el Usuario)", async () => {

@@ -290,3 +290,85 @@ describe("proxy — tokens revocados (P-06)", () => {
     expect(denied).not.toHaveBeenCalled();
   });
 });
+
+describe("proxy — cambio de contraseña obligatorio (primer ingreso)", () => {
+  const rate = jest.requireMock("@/lib/rateLimit").checkRateLimit as jest.Mock;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    verify.mockReset();
+    findUnique.mockReset();
+    revoked.mockReset();
+    revoked.mockResolvedValue(false);
+    rate.mockReset();
+    rate.mockResolvedValue(true);
+    denied.mockReset();
+  });
+
+  it("una página redirige a /cuenta/contrasena", async () => {
+    loginAs("SOCIO", { debeCambiarPassword: true });
+    const res = await call("/home-socio");
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/cuenta/contrasena");
+  });
+
+  it("una API responde 403 PASSWORD_CHANGE_REQUIRED", async () => {
+    loginAs("SOCIO", { debeCambiarPassword: true });
+    const res = await call("/api/home-socio");
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("PASSWORD_CHANGE_REQUIRED");
+  });
+
+  it("la pantalla de cambio y su API pasan", async () => {
+    loginAs("SOCIO", { debeCambiarPassword: true });
+    expect((await call("/cuenta/contrasena")).status).toBe(200);
+    expect((await call("/api/auth/password", true, "POST")).status).toBe(200);
+  });
+
+  it("con el flag apagado no bloquea", async () => {
+    loginAs("SOCIO", { debeCambiarPassword: false });
+    expect((await call("/home-socio")).status).toBe(200);
+  });
+});
+
+describe("proxy — recuperación de contraseña pública (olvidé mi contraseña)", () => {
+  const rate = jest.requireMock("@/lib/rateLimit").checkRateLimit as jest.Mock;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    verify.mockReset();
+    findUnique.mockReset();
+    revoked.mockReset();
+    rate.mockReset();
+    rate.mockResolvedValue(true);
+  });
+
+  it("las dos rutas y la página pasan SIN sesión y no verifican JWT", async () => {
+    expect((await call("/api/auth/forgot-password", false, "POST")).status).toBe(200);
+    expect((await call("/api/auth/reset-password", false, "POST")).status).toBe(200);
+    expect((await call("/cuenta/recuperar", false)).status).toBe(200);
+    expect(verify).not.toHaveBeenCalled();
+  });
+
+  it("forgot-password usa un umbral de 5/min por IP", async () => {
+    await call("/api/auth/forgot-password", false, "POST");
+    expect(rate).toHaveBeenCalledWith("unknown", "/api/auth/forgot-password", 5);
+  });
+
+  it("reset-password usa un umbral de 10/min por IP", async () => {
+    await call("/api/auth/reset-password", false, "POST");
+    expect(rate).toHaveBeenCalledWith("unknown", "/api/auth/reset-password", 10);
+  });
+
+  it("pasado el límite responde 429", async () => {
+    rate.mockResolvedValue(false);
+    const res = await call("/api/auth/forgot-password", false, "POST");
+    expect(res.status).toBe(429);
+    expect((await res.json()).code).toBe("RATE_LIMITED");
+  });
+
+  it("el resto de las rutas protegidas sigue bloqueado sin sesión", async () => {
+    expect((await call("/api/clientes", false)).status).toBe(401);
+    expect((await call("/clientes", false)).status).toBe(307);
+  });
+});
