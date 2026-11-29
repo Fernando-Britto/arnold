@@ -70,6 +70,22 @@ Por debajo del objetivo, el motor **MUST NOT** subir: mantiene o descarga según
 - WHEN el motor evalúa
 - THEN no sube por cumplimiento; solo una repetición de sobra habilita la subida
 
+### Requirement: Primera vez sin historial
+
+Cuando la lista de sesiones juzgables está vacía, el motor **MUST** devolver `tipo: "primera"` con `carga: null`
+y un motivo legible, sin inventar un peso.
+
+Nota de integración: `seguimientoDeEjercicios` (`sesion-de-entrenamiento.ts:904`) hace `continue` cuando el
+ejercicio no tiene sesión previa y **no llama al motor**, así que hoy `primera` es un camino defensivo del motor
+puro. No hay tensión con `progresion-sesion` ("sin historial no hay sugerencia"): esa regla describe el cableado y
+esta, el contrato del motor.
+
+#### Scenario: Sin historial devuelve primera
+
+- GIVEN un ejercicio sin sesiones juzgables
+- WHEN el motor evalúa
+- THEN devuelve `tipo: "primera"`, `carga: null` y un motivo legible
+
 ### Requirement: RIR como señal blanda sobre ventana
 
 El RIR **MUST NOT** ser gatillo de una sola sesión. Se evalúa como **tendencia** sobre `RIR_VENTANA_TENDENCIA`
@@ -301,12 +317,14 @@ change, así que no entran al módulo (design).
 - **AC-596**: El motor es puro y determinista: sin base, sin reloj, misma entrada → misma salida.
 - **AC-598**: El motor documenta las exclusiones de población (§3.13) como límite y no valida edad ni lesiones; no hay parámetros de configuración de población.
 - **AC-599**: Todo umbral numérico es un parámetro configurable con default y fuente, sobrescribible sin tocar código; cada parámetro declarado tiene un consumidor en el esquema de decisión y las claves de `PARAMETROS_POR_DEFECTO`, `FUENTES_PARAMETROS` y `CONSUMIDORES_PARAMETROS` coinciden exactamente.
+- **AC-609**: Sin historial juzgable, el motor devuelve `tipo: "primera"` con `carga: null` y no inventa un peso; la integración no lo invoca (AC-600, `continue` en `seguimientoDeEjercicios`).
 
 ## Trazabilidad
 
 | Requirement | Escenarios | AC |
 |---|---|---|
 | Cumplimiento como base y sobra como escala | exacto sube un paso, 1 sobra, 2 sobras, 3+ topadas, no cumplir, base apagada | AC-586, AC-587 |
+| Primera vez sin historial | sin historial | AC-609 |
 | RIR como señal blanda sobre ventana | desplaza al extremo alto, desplaza al extremo bajo, no anula ni dispara, sesión única, última serie, desfase | AC-588, AC-589 |
 | La meta condiciona el RIR | null, fuerza, hipertrofia, flag off | AC-590 |
 | Descarga reactiva intacta | 3 fallos, 2 fallos, acierto corta racha | AC-591 |
@@ -336,10 +354,10 @@ change, así que no entran al módulo (design).
 - Paso por ejercicio o por máquina (P-73).
 - Validación de población en ejecución (solo límite declarado).
 
-## Preguntas abiertas para Fernando
+## Preguntas abiertas: ninguna
 
-1. **`RIR_VENTANA_TENDENCIA` sin default numérico.** `research.md` la lista como parámetro pero no fija cuántas
-   sesiones; es criterio de ingeniería, sin evidencia. Opciones: (a) 3 sesiones, (b) 5 sesiones, (c) dejar sin
-   default y exigir configuración explícita antes de habilitar el RIR.
-2. **Tipo `primera` (sin historial).** El spec no lo define explícitamente. Opciones: (a) el motor devuelve
-   `null` para ejercicios sin historial (hereda D-59), (b) `primera` como tipo explícito con carga `null`.
+Las dos preguntas de esta capacidad quedaron resueltas en `design.md` §4:
+
+1. **`RIR_VENTANA_TENDENCIA`**: default **3**, criterio de ingeniería sin respaldo (la tabla de parámetros ya lo refleja).
+2. **Tipo `primera`**: se mantiene como tipo explícito con `carga = null`; ver el requisito "Primera vez sin
+   historial" (AC-609).
