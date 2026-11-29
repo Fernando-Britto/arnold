@@ -399,6 +399,6 @@ grupo es un commit separado); la suma final de S1 + S2 no es un commit y no se c
 | T-059c · motor ACSM/grilla/descarga | S1 | C2 | Hecha | `npm test -- progresion-adaptacion --runInBand`: 27 tests verdes; `tsc` limpio; `lint` 0 errores |
 | T-059d · RIR | S1 | C3 | Hecha | 36 tests verdes; tendencia alta/baja, desfase, meta/flag y umbral de lecturas |
 | T-059e · mutaciones + puerta S1 | S1 | C3 | Hecha | Mutaciones: 3/1/4 tests fallan y revierten; `tsc`/`lint`/`build` verdes; suite 4000/4001 con timeout ajeno en `puerta/page.test.tsx` (pasa aislado) |
-| T-059f · lectura ampliada | S2 | C4 | Pendiente | — |
+| T-059f · lectura ampliada | S2 | C4 | Hecha | `progresion-ejercicio.test.ts`: 48 tests verdes; `SesionLeida` expone repeticiones y RIR; `tsc` limpio |
 | T-059g · adaptador | S2 | C5 | Pendiente | — |
 | T-059h · mutaciones + puerta S2 | S2 | C5 | Pendiente | — |

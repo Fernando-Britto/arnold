@@ -40,6 +40,10 @@ export interface SesionLeida {
   carga: number;
   /** true si todas las series pedidas se hicieron con las repeticiones objetivo o más. */
   cumplida: boolean;
+  /** Repeticiones de cada serie de trabajo que cuenta, en el orden en que se hicieron. */
+  repeticionesRealizadas: number[];
+  /** RIR de la última serie de trabajo de esta sesión; null si ninguna lo tiene. */
+  rirUltimaSerie: number | null;
 }
 
 export type TipoSugerencia = "primera" | "subir" | "mantener" | "descargar";
@@ -74,7 +78,12 @@ export function leerSesion(
     prescripcion.repeticiones > 0 &&
     deTrabajo.length >= pedidas &&
     cuentan.every((s) => s.repeticiones >= prescripcion.repeticiones);
-  return { carga, cumplida };
+  return {
+    carga,
+    cumplida,
+    repeticionesRealizadas: cuentan.map((s) => s.repeticiones),
+    rirUltimaSerie: cuentan.length > 0 ? (cuentan[cuentan.length - 1].rir ?? null) : null,
+  };
 }
 
 /**
@@ -82,7 +91,9 @@ export function leerSesion(
  * la más reciente). Se corta con un acierto o con un cambio de carga: los fallos de antes de una
  * descarga eran de otra carga y no deben pesar sobre la nueva.
  */
-export function rachaDeFallos(sesiones: SesionLeida[]): number {
+export function rachaDeFallos(
+  sesiones: ReadonlyArray<Pick<SesionLeida, "carga" | "cumplida">>
+): number {
   let racha = 0;
   for (let i = sesiones.length - 1; i >= 0; i--) {
     if (sesiones[i].cumplida) break;

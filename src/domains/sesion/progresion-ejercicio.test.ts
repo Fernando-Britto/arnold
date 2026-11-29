@@ -32,7 +32,12 @@ const falla = (carga: number) => sesion([carga, 8], [carga, 8], [carga, 6]);
 
 describe("leerSesion", () => {
   it("cumple si todas las series llegan a las repeticiones objetivo", () => {
-    expect(leerSesion(acierta(40), PRESCRIPCION)).toEqual({ carga: 40, cumplida: true });
+    expect(leerSesion(acierta(40), PRESCRIPCION)).toEqual({
+      carga: 40,
+      cumplida: true,
+      repeticionesRealizadas: [8, 8, 8],
+      rirUltimaSerie: 2,
+    });
   });
 
   it("se pasa de las repeticiones objetivo y sigue cumpliendo", () => {
@@ -52,7 +57,12 @@ describe("leerSesion", () => {
   it("una serie extra no cuenta: ni para cumplir ni para la carga", () => {
     // La 4ª, más pesada y corta, no debe ni arruinar la sesión ni subir la carga.
     const s = sesion([40, 8], [40, 8], [40, 8], [50, 3]);
-    expect(leerSesion(s, PRESCRIPCION)).toEqual({ carga: 40, cumplida: true });
+    expect(leerSesion(s, PRESCRIPCION)).toEqual({
+      carga: 40,
+      cumplida: true,
+      repeticionesRealizadas: [8, 8, 8],
+      rirUltimaSerie: 2,
+    });
   });
 
   it("la carga de la sesión es la mayor de las series que cuentan", () => {
@@ -66,7 +76,10 @@ describe("leerSesion", () => {
 });
 
 describe("rachaDeFallos", () => {
-  const leida = (carga: number, cumplida: boolean): SesionLeida => ({ carga, cumplida });
+  const leida = (
+    carga: number,
+    cumplida: boolean
+  ): Pick<SesionLeida, "carga" | "cumplida"> => ({ carga, cumplida });
 
   it("es 0 sin sesiones o si la última cumplió", () => {
     expect(rachaDeFallos([])).toBe(0);
@@ -248,19 +261,34 @@ describe("leerSesion con tipos de serie (T-047, D-64)", () => {
     // 3 × 8: dos series de trabajo y un drop set que no reemplaza la tercera.
     const s = conTipos([40, 8], [40, 8], [30, 4, "DROP_SET"]);
 
-    expect(leerSesion(s, PRESCRIPCION)).toEqual({ carga: 40, cumplida: false });
+    expect(leerSesion(s, PRESCRIPCION)).toEqual({
+      carga: 40,
+      cumplida: false,
+      repeticionesRealizadas: [8, 8],
+      rirUltimaSerie: 2,
+    });
   });
 
   it("con las tres series de trabajo hechas, un drop set extra no cambia el juicio", () => {
     const s = conTipos([40, 8], [40, 8], [40, 8], [30, 4, "DROP_SET"]);
 
-    expect(leerSesion(s, PRESCRIPCION)).toEqual({ carga: 40, cumplida: true });
+    expect(leerSesion(s, PRESCRIPCION)).toEqual({
+      carga: 40,
+      cumplida: true,
+      repeticionesRealizadas: [8, 8, 8],
+      rirUltimaSerie: 2,
+    });
   });
 
   it("el drop set no aporta carga de trabajo aunque tenga más peso registrado", () => {
     const s = conTipos([40, 8], [40, 8], [40, 8], [60, 3, "DROP_SET"]);
 
-    expect(leerSesion(s, PRESCRIPCION)).toEqual({ carga: 40, cumplida: true });
+    expect(leerSesion(s, PRESCRIPCION)).toEqual({
+      carga: 40,
+      cumplida: true,
+      repeticionesRealizadas: [8, 8, 8],
+      rirUltimaSerie: 2,
+    });
   });
 
   it("el drop set no reemplaza a una serie de trabajo que faltó", () => {
@@ -273,7 +301,12 @@ describe("leerSesion con tipos de serie (T-047, D-64)", () => {
   it("una sesión de puros drop sets no cumple y no tiene carga de trabajo", () => {
     const s = conTipos([30, 10, "DROP_SET"]);
 
-    expect(leerSesion(s, PRESCRIPCION)).toEqual({ carga: 0, cumplida: false });
+    expect(leerSesion(s, PRESCRIPCION)).toEqual({
+      carga: 0,
+      cumplida: false,
+      repeticionesRealizadas: [],
+      rirUltimaSerie: null,
+    });
   });
 
   it("una serie de trabajo corta sigue siendo un fallo aunque haya un drop set", () => {
@@ -285,7 +318,12 @@ describe("leerSesion con tipos de serie (T-047, D-64)", () => {
   it("hasta el fallo cuenta como cualquier otra serie: si llega a las repeticiones cumple", () => {
     const s = conTipos([40, 8], [40, 8], [40, 9, "HASTA_EL_FALLO"]);
 
-    expect(leerSesion(s, PRESCRIPCION)).toEqual({ carga: 40, cumplida: true });
+    expect(leerSesion(s, PRESCRIPCION)).toEqual({
+      carga: 40,
+      cumplida: true,
+      repeticionesRealizadas: [8, 8, 9],
+      rirUltimaSerie: 2,
+    });
   });
 
   it("hasta el fallo con menos repeticiones que el objetivo es un fallo: el peso es demasiado", () => {
@@ -310,6 +348,77 @@ describe("leerSesion con tipos de serie (T-047, D-64)", () => {
     );
 
     expect(sugerirProximaCarga(sesiones, PRESCRIPCION, 2.5).tipo).toBe("subir");
+  });
+});
+
+describe("leerSesion expone repeticiones por serie y RIR de la última serie", () => {
+  function conSeries(
+    ...series: Array<{ carga: number; repeticiones: number; rir: number | null; tipo?: TipoSerie }>
+  ): SesionHistorica {
+    dia += 1;
+    return { fecha: new Date(Date.UTC(2026, 8, dia, 15)), series };
+  }
+
+  it("trae las repeticiones de cada serie de trabajo en orden", () => {
+    const s = conSeries(
+      { carga: 40, repeticiones: 10, rir: 3 },
+      { carga: 40, repeticiones: 8, rir: 2 },
+      { carga: 40, repeticiones: 8, rir: 1 }
+    );
+
+    expect(leerSesion(s, PRESCRIPCION)).toMatchObject({
+      repeticionesRealizadas: [10, 8, 8],
+      rirUltimaSerie: 1,
+    });
+  });
+
+  it("cada sesión de la ventana conserva sus propias repeticiones y su RIR", () => {
+    const sesiones = [
+      conSeries({ carga: 40, repeticiones: 8, rir: 2 }),
+      conSeries({ carga: 42, repeticiones: 9, rir: 1 }),
+      conSeries({ carga: 45, repeticiones: 10, rir: 0 }),
+    ];
+
+    const leidas = sesiones.map((s) => leerSesion(s, PRESCRIPCION));
+
+    expect(leidas.map((l) => l.repeticionesRealizadas)).toEqual([[8], [9], [10]]);
+    expect(leidas.map((l) => l.rirUltimaSerie)).toEqual([2, 1, 0]);
+  });
+
+  it("calentamiento y drop set no aportan repeticiones ni RIR", () => {
+    const s = conSeries(
+      { carga: 50, repeticiones: 8, rir: 5, tipo: "CALENTAMIENTO" },
+      { carga: 40, repeticiones: 8, rir: 2 },
+      { carga: 40, repeticiones: 8, rir: 1 },
+      { carga: 40, repeticiones: 9, rir: 2 },
+      { carga: 30, repeticiones: 3, rir: 0, tipo: "DROP_SET" }
+    );
+
+    expect(leerSesion(s, PRESCRIPCION)).toMatchObject({
+      repeticionesRealizadas: [8, 8, 9],
+      rirUltimaSerie: 2,
+    });
+  });
+
+  it("sin RIR en ninguna serie de trabajo, el RIR es null", () => {
+    const s = conSeries(
+      { carga: 40, repeticiones: 8, rir: null },
+      { carga: 40, repeticiones: 8, rir: null },
+      { carga: 40, repeticiones: 8, rir: null }
+    );
+
+    expect(leerSesion(s, PRESCRIPCION).rirUltimaSerie).toBeNull();
+  });
+
+  it("una serie extra no aporta su RIR: cuenta la última de las pedidas", () => {
+    const s = conSeries(
+      { carga: 40, repeticiones: 8, rir: 2 },
+      { carga: 40, repeticiones: 8, rir: 2 },
+      { carga: 40, repeticiones: 8, rir: 1 },
+      { carga: 50, repeticiones: 3, rir: 0 }
+    );
+
+    expect(leerSesion(s, PRESCRIPCION).rirUltimaSerie).toBe(1);
   });
 });
 
