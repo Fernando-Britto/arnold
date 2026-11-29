@@ -145,7 +145,8 @@ reparto de abajo deja cada commit por debajo de 400 y absorbe esa estimación co
      (`SUBIR_PASO_POR_CUMPLIMIENTO: true`, `REPS_SOBRANTES_PARA_SUBIR: { min: 1, max: 2 }`,
      `INCREMENTO_PCT_MIN: 2`, `INCREMENTO_PCT_MAX: 10`, `RIR_DESFASE_GLOBAL: 1`,
      `RIR_SERIE_DE_LECTURA: "ultima"`, `RIR_VENTANA_TENDENCIA: 3`, `USAR_RIR_COMO_SENAL: true`,
-     `DESCARGA_FACTOR_CARGA: 0.9`, `DESCARGA_FALLOS_CONSECUTIVOS: 3`, `META_POR_DEFECTO: null`,
+     `DESCARGA_FACTOR_CARGA: 0.9`, `DESCARGA_FALLOS_CONSECUTIVOS: 3`, `RIR_TENDENCIA_ALTA: 3`,
+     `RIR_TENDENCIA_BAJA: 1`, `RIR_MIN_LECTURAS: 2`, `META_POR_DEFECTO: null`,
      `NIVEL_POR_DEFECTO: "BASICO"`), congelados, `FUENTES_PARAMETROS` y `CONSUMIDORES_PARAMETROS` completos.
      `DESCARGA_FALLOS_CONSECUTIVOS` se etiqueta `heredado` (hoy `FALLOS_PARA_DESCARGAR`) y su consumidor es la
      regla de racha de fallos.
@@ -222,8 +223,8 @@ reparto de abajo deja cada commit por debajo de 400 y absorbe esa estimación co
        (AC-590).
   2. **GREEN**: implementar la tendencia sobre `sesiones.slice(-RIR_VENTANA_TENDENCIA)` (sesiones sin RIR se
      excluyen, no se rellenan con 0), lectura de `rirUltimaSerie`, desfase opcional y desplazamiento del `%`
-     dentro de `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]`. El RIR solo modula una subida ya habilitada por
-     ACSM.
+     dentro de `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]`. Clasificar con `RIR_TENDENCIA_ALTA`/`BAJA` y exigir
+     `RIR_MIN_LECTURAS`; son parámetros de ingeniería. El RIR solo modula una subida ya habilitada por ACSM.
   3. **REFACTOR**: aislar el cálculo de tendencia en un helper puro y testeable.
 - **Verificación**: `npm test -- progresion-adaptacion --runInBand`; `npx tsc --noEmit`; `npm run lint`.
 
@@ -396,8 +397,8 @@ grupo es un commit separado); la suma final de S1 + S2 no es un commit y no se c
 | T-059a · caracterización | S1 | C1 | Hecha | `npm test -- progresion-adaptacion --runInBand`: 8 tests verdes contra el D-59 actual |
 | T-059b · parámetros | S1 | C1 | Hecha | 12 tests verdes; `tsc` limpio; `lint` 0 errores (96 warnings preexistentes) |
 | T-059c · motor ACSM/grilla/descarga | S1 | C2 | Hecha | `npm test -- progresion-adaptacion --runInBand`: 27 tests verdes; `tsc` limpio; `lint` 0 errores |
-| T-059d · RIR | S1 | C3 | Pendiente | — |
-| T-059e · mutaciones + puerta S1 | S1 | C3 | Pendiente | — |
+| T-059d · RIR | S1 | C3 | Hecha | 36 tests verdes; tendencia alta/baja, desfase, meta/flag y umbral de lecturas |
+| T-059e · mutaciones + puerta S1 | S1 | C3 | Hecha | Mutaciones: 3/1/4 tests fallan y revierten; `tsc`/`lint`/`build` verdes; suite 4000/4001 con timeout ajeno en `puerta/page.test.tsx` (pasa aislado) |
 | T-059f · lectura ampliada | S2 | C4 | Pendiente | — |
 | T-059g · adaptador | S2 | C5 | Pendiente | — |
 | T-059h · mutaciones + puerta S2 | S2 | C5 | Pendiente | — |

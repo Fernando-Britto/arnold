@@ -118,6 +118,9 @@ export interface ParametrosAdaptacion {
   USAR_RIR_COMO_SENAL: boolean;              // true — ingeniería (Hickmott respalda viabilidad, no la elección)
   DESCARGA_FACTOR_CARGA: number;             // 0.9 — heredado de D-59, sin respaldo en research
   DESCARGA_FALLOS_CONSECUTIVOS: number;      // 3 — heredado de D-59 (hoy FALLOS_PARA_DESCARGAR)
+  RIR_TENDENCIA_ALTA: number;                // 3 — ingeniería (dirección, no corte)
+  RIR_TENDENCIA_BAJA: number;                // 1 — ingeniería (dirección, no corte)
+  RIR_MIN_LECTURAS: number;                  // 2 — ingeniería (nunca una sola sesión)
   META_POR_DEFECTO: Meta | null;             // null — proposal §S2
   NIVEL_POR_DEFECTO: Nivel;                  // "BASICO" — proposal §S2
 }
@@ -226,12 +229,16 @@ Fuente y etiqueta por parámetro (se materializa como `FUENTES_PARAMETROS` en `p
 | `USAR_RIR_COMO_SENAL` | `true` | Hickmott 2022 respalda que autorregular es **viable**, no que haya que usar el RIR así | ingenieria |
 | `DESCARGA_FACTOR_CARGA` | `0.9` | **heredado de D-59**, sin respaldo en `research.md` (Bell habla de reducir volumen; D-59 reduce carga) | heredado |
 | `DESCARGA_FALLOS_CONSECUTIVOS` | `3` | **heredado de D-59** (hoy `FALLOS_PARA_DESCARGAR`) | heredado |
+| `RIR_TENDENCIA_ALTA` | `3` | **criterio de ingeniería** (Halperin 2022/Robinson 2024 dan dirección, no el corte) | ingenieria |
+| `RIR_TENDENCIA_BAJA` | `1` | **criterio de ingeniería** (Halperin 2022/Robinson 2024 dan dirección, no el corte) | ingenieria |
+| `RIR_MIN_LECTURAS` | `2` | **criterio de ingeniería** (nunca una sola sesión) | ingenieria |
 | `META_POR_DEFECTO` | `null` | proposal §S2 (D-138) | heredado |
 | `NIVEL_POR_DEFECTO` | `"BASICO"` | proposal §S2 | heredado |
 
 **Cada parámetro declarado tiene consumidor.** El motor solo declara lo que su esquema de decisión lee (§3):
 `SUBIR_PASO_POR_CUMPLIMIENTO` y `REPS_SOBRANTES_PARA_SUBIR` e `INCREMENTO_PCT_MIN/MAX` (regla 4),
-`RIR_DESFASE_GLOBAL` y `RIR_SERIE_DE_LECTURA` (lectura de la tendencia), `RIR_VENTANA_TENDENCIA` (ventana),
+`RIR_DESFASE_GLOBAL`, `RIR_SERIE_DE_LECTURA` y `RIR_VENTANA_TENDENCIA` (lectura de la tendencia),
+`RIR_TENDENCIA_ALTA` y `RIR_TENDENCIA_BAJA` (clasificación), `RIR_MIN_LECTURAS` (mínimo de datos),
 `USAR_RIR_COMO_SENAL` (condicional), `DESCARGA_FACTOR_CARGA` y `DESCARGA_FALLOS_CONSECUTIVOS` (regla 3),
 `META_POR_DEFECTO` y `NIVEL_POR_DEFECTO` (defaults cuando `opciones` es `undefined`).
 
@@ -239,6 +246,12 @@ Fuente y etiqueta por parámetro (se materializa como `FUENTES_PARAMETROS` en `p
 INCREMENTO_PCT_MIN) × (min(sobra, 3) − 1) / 2`. Resultado: 1 de sobra = 2 %, 2 = 6 %, 3+ = 10 %. Es
 **criterio de ingeniería sin respaldo** en `research.md`: ACSM fija el rango y la condición, no la escala. Se
 etiqueta `ingenieria` en `FUENTES_PARAMETROS` y se fija en D-145.
+
+**Clasificación de la tendencia de RIR (ingeniería).** Se promedian los RIR ajustados por el desfase de las
+sesiones de la ventana que tienen RIR; con menos de `RIR_MIN_LECTURAS` no hay tendencia. Promedio
+`>= RIR_TENDENCIA_ALTA` → extremo alto; `<= RIR_TENDENCIA_BAJA` → extremo bajo. Es criterio de ingeniería: la
+evidencia da la dirección (tendencia, nunca un dato puntual), no los cortes. El RIR solo cambia el `%` de una
+subida ya habilitada por ACSM; nunca la anula ni la dispara.
 
 **Conexión real de la descarga.** `cargaDescargada` pasa a recibir el factor como tercer argumento con default
 `FACTOR_DESCARGA` (0.9): la constante queda como default del parámetro, sin segunda fuente de verdad. El adaptador

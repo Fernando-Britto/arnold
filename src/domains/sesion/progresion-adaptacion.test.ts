@@ -113,6 +113,9 @@ describe("contrato de parámetros del motor", () => {
       USAR_RIR_COMO_SENAL: true,
       DESCARGA_FACTOR_CARGA: 0.9,
       DESCARGA_FALLOS_CONSECUTIVOS: 3,
+      RIR_TENDENCIA_ALTA: 3,
+      RIR_TENDENCIA_BAJA: 1,
+      RIR_MIN_LECTURAS: 2,
       META_POR_DEFECTO: null,
       NIVEL_POR_DEFECTO: "BASICO",
     });
@@ -250,5 +253,100 @@ describe("motor de adaptación: ACSM, grilla y descarga", () => {
     expect(sugerirAdaptacion(sesiones, PRESCRIPCION, 2.5)).toEqual(
       sugerirAdaptacion(sesiones, PRESCRIPCION, 2.5)
     );
+  });
+});
+
+describe("motor de adaptación: RIR como modulador", () => {
+  const conRir = (rir: number | null, sobra = 1) =>
+    sesionMotor(100, [8 + sobra, 8 + sobra, 8 + sobra], rir);
+  const tendencia = (rir: number | null, sobra = 1) => [
+    conRir(rir, sobra),
+    conRir(rir, sobra),
+    conRir(rir, sobra),
+  ];
+
+  it("una tendencia alta lleva el porcentaje al extremo alto", () => {
+    const sugerencia = sugerirAdaptacion(tendencia(4), PRESCRIPCION, 2.5, {
+      meta: "HIPERTROFIA",
+    });
+    expect(sugerencia).toMatchObject({ tipo: "subir", carga: 110 });
+    expect(sugerencia.motivo).toContain("tendencia de RIR alto");
+  });
+
+  it("una tendencia baja lleva el porcentaje al extremo bajo", () => {
+    const sugerencia = sugerirAdaptacion(tendencia(0, 2), PRESCRIPCION, 2.5, {
+      meta: "HIPERTROFIA",
+    });
+    expect(sugerencia).toMatchObject({ tipo: "subir", carga: 102.5 });
+    expect(sugerencia.motivo).toContain("tendencia de RIR bajo");
+  });
+
+  it("el RIR no dispara una subida si no hay sobra que la habilite", () => {
+    expect(
+      sugerirAdaptacion([sesionMotor(40, [8, 8, 6], 1)], PRESCRIPCION, 2.5, {
+        meta: "HIPERTROFIA",
+      })
+    ).toMatchObject({ tipo: "mantener", carga: 40 });
+  });
+
+  it("una sola sesión con RIR atípico no gatilla la tendencia", () => {
+    const sugerencia = sugerirAdaptacion([conRir(5)], PRESCRIPCION, 2.5, {
+      meta: "HIPERTROFIA",
+    });
+    expect(sugerencia.carga).toBe(102.5);
+    expect(sugerencia.motivo).not.toContain("tendencia de RIR");
+  });
+
+  it("sin meta no se lee el RIR", () => {
+    const sugerencia = sugerirAdaptacion(tendencia(4), PRESCRIPCION, 2.5);
+    expect(sugerencia.carga).toBe(102.5);
+    expect(sugerencia.motivo).not.toContain("tendencia de RIR");
+  });
+
+  it("la meta fuerza ignora el RIR", () => {
+    const sugerencia = sugerirAdaptacion(tendencia(4), PRESCRIPCION, 2.5, {
+      meta: "FUERZA",
+    });
+    expect(sugerencia.carga).toBe(102.5);
+    expect(sugerencia.motivo).not.toContain("tendencia de RIR");
+  });
+
+  it("el flag USAR_RIR_COMO_SENAL apaga el condicional", () => {
+    const sugerencia = sugerirAdaptacion(tendencia(4), PRESCRIPCION, 2.5, {
+      meta: "HIPERTROFIA",
+      parametros: { USAR_RIR_COMO_SENAL: false },
+    });
+    expect(sugerencia.carga).toBe(102.5);
+    expect(sugerencia.motivo).not.toContain("tendencia de RIR");
+  });
+
+  it("el desfase global se aplica y se puede desactivar", () => {
+    const conDesfase = sugerirAdaptacion(
+      [conRir(2), conRir(2), conRir(2)],
+      PRESCRIPCION,
+      2.5,
+      { meta: "HIPERTROFIA" }
+    );
+    expect(conDesfase.carga).toBe(110);
+
+    const sinDesfase = sugerirAdaptacion(
+      [conRir(2), conRir(2), conRir(2)],
+      PRESCRIPCION,
+      2.5,
+      { meta: "HIPERTROFIA", parametros: { RIR_DESFASE_GLOBAL: null } }
+    );
+    expect(sinDesfase.carga).toBe(102.5);
+  });
+
+  it("el nivel no cambia el cálculo de carga", () => {
+    const conNivel = sugerirAdaptacion(tendencia(4), PRESCRIPCION, 2.5, {
+      meta: "HIPERTROFIA",
+      nivel: "AVANZADO",
+    });
+    const sinNivel = sugerirAdaptacion(tendencia(4), PRESCRIPCION, 2.5, {
+      meta: "HIPERTROFIA",
+      nivel: null,
+    });
+    expect(conNivel.carga).toBe(sinNivel.carga);
   });
 });

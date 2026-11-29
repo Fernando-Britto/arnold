@@ -32,6 +32,12 @@ export interface ParametrosAdaptacion {
   DESCARGA_FACTOR_CARGA: number;
   /** Fallos consecutivos que disparan la descarga (heredado de D-59). */
   DESCARGA_FALLOS_CONSECUTIVOS: number;
+  /** RIR promedio que se considera tendencia alta (lejos del fallo). */
+  RIR_TENDENCIA_ALTA: number;
+  /** RIR promedio que se considera tendencia baja (cerca del fallo). */
+  RIR_TENDENCIA_BAJA: number;
+  /** Mínimo de sesiones con RIR para considerar que hay tendencia. */
+  RIR_MIN_LECTURAS: number;
   /** Meta por defecto cuando el llamante no pasa una. */
   META_POR_DEFECTO: Meta | null;
   /** Nivel por defecto cuando el llamante no pasa uno. */
@@ -58,6 +64,9 @@ export const PARAMETROS_POR_DEFECTO: Readonly<ParametrosAdaptacion> = Object.fre
   USAR_RIR_COMO_SENAL: true,
   DESCARGA_FACTOR_CARGA: 0.9,
   DESCARGA_FALLOS_CONSECUTIVOS: 3,
+  RIR_TENDENCIA_ALTA: 3,
+  RIR_TENDENCIA_BAJA: 1,
+  RIR_MIN_LECTURAS: 2,
   META_POR_DEFECTO: null,
   NIVEL_POR_DEFECTO: "BASICO",
 });
@@ -124,6 +133,24 @@ export const FUENTES_PARAMETROS: readonly FuenteParametro[] = [
     etiqueta: "heredado",
   },
   {
+    parametro: "RIR_TENDENCIA_ALTA",
+    valor: 3,
+    fuente: "criterio de ingeniería (Halperin 2022/Robinson 2024 dan dirección, no el corte)",
+    etiqueta: "ingenieria",
+  },
+  {
+    parametro: "RIR_TENDENCIA_BAJA",
+    valor: 1,
+    fuente: "criterio de ingeniería (Halperin 2022/Robinson 2024 dan dirección, no el corte)",
+    etiqueta: "ingenieria",
+  },
+  {
+    parametro: "RIR_MIN_LECTURAS",
+    valor: 2,
+    fuente: "criterio de ingeniería (nunca una sola sesión)",
+    etiqueta: "ingenieria",
+  },
+  {
     parametro: "META_POR_DEFECTO",
     valor: null,
     fuente: "proposal §S2 (D-138)",
@@ -149,6 +176,9 @@ export const CONSUMIDORES_PARAMETROS: Record<keyof ParametrosAdaptacion, string>
   USAR_RIR_COMO_SENAL: "regla 4: condicional de RIR",
   DESCARGA_FACTOR_CARGA: "regla 3: descarga",
   DESCARGA_FALLOS_CONSECUTIVOS: "regla 3: racha de fallos",
+  RIR_TENDENCIA_ALTA: "regla 4: clasificación de tendencia RIR",
+  RIR_TENDENCIA_BAJA: "regla 4: clasificación de tendencia RIR",
+  RIR_MIN_LECTURAS: "regla 4: clasificación de tendencia RIR",
   META_POR_DEFECTO: "default de opciones.meta",
   NIVEL_POR_DEFECTO: "default de opciones.nivel",
 };

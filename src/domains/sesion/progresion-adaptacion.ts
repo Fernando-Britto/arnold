@@ -89,12 +89,42 @@ function pctPorSobra(sobra: number, parametros: ParametrosAdaptacion): number {
   );
 }
 
+interface TendenciaRir {
+  nivel: "alto" | "bajo" | null;
+  promedio: number | null;
+}
+
+/**
+ * Tendencia de RIR sobre la ventana: promedio de la última serie de cada sesión que tiene RIR. Las sesiones
+ * sin RIR se excluyen (no se rellenan con 0) y hacen falta al menos `RIR_MIN_LECTURAS` para hablar de tendencia.
+ */
+function tendenciaRir(
+  sesiones: SesionParaAdaptacion[],
+  parametros: ParametrosAdaptacion
+): TendenciaRir {
+  const ventana = sesiones.slice(-parametros.RIR_VENTANA_TENDENCIA);
+  const valores = ventana
+    .map((sesion) => sesion.rirUltimaSerie)
+    .filter((rir): rir is number => rir !== null)
+    .map((rir) => rir + (parametros.RIR_DESFASE_GLOBAL ?? 0));
+
+  if (valores.length < parametros.RIR_MIN_LECTURAS) {
+    return { nivel: null, promedio: null };
+  }
+
+  const promedio = valores.reduce((total, rir) => total + rir, 0) / valores.length;
+  if (promedio >= parametros.RIR_TENDENCIA_ALTA) return { nivel: "alto", promedio };
+  if (promedio <= parametros.RIR_TENDENCIA_BAJA) return { nivel: "bajo", promedio };
+  return { nivel: null, promedio };
+}
+
 function subirPorPorcentaje(
   ultima: SesionParaAdaptacion,
   prescripcion: PrescripcionEjercicio,
   paso: number,
   pct: number,
-  parametros: ParametrosAdaptacion
+  parametros: ParametrosAdaptacion,
+  tendencia: TendenciaRir
 ): SugerenciaAdaptacion {
   const bruto = Math.round(((pct / 100) * ultima.carga) / paso);
   const k = Math.max(1, bruto);
@@ -107,21 +137,40 @@ function subirPorPorcentaje(
 
   const pisoSuperaTope =
     bruto < 1 && (paso / ultima.carga) * 100 > parametros.INCREMENTO_PCT_MAX;
-  const motivo =
+  const motivoBase =
     pisoSuperaTope && sobra === 1
       ? `Te sobró una repetición: +${numeroLegible(delta)} kg. Es un paso entero, aunque pase del 10 %, porque la carga es liviana.`
       : `Te sobraron ${sobra} repeticiones la última vez: +${numeroLegible(pct)} % (+${numeroLegible(delta)} kg).`;
+  const motivoRir =
+    tendencia.nivel === "alto"
+      ? " La tendencia de RIR alto llevó el incremento al extremo alto."
+      : tendencia.nivel === "bajo"
+        ? " La tendencia de RIR bajo llevó el incremento al extremo bajo."
+        : "";
+
+  const parametrosUsados = [
+    "REPS_SOBRANTES_PARA_SUBIR",
+    "INCREMENTO_PCT_MIN",
+    "INCREMENTO_PCT_MAX",
+  ];
+  if (tendencia.nivel !== null) {
+    parametrosUsados.push(
+      "RIR_VENTANA_TENDENCIA",
+      "RIR_SERIE_DE_LECTURA",
+      "USAR_RIR_COMO_SENAL",
+      tendencia.nivel === "alto" ? "RIR_TENDENCIA_ALTA" : "RIR_TENDENCIA_BAJA"
+    );
+    if (parametros.RIR_DESFASE_GLOBAL !== null) {
+      parametrosUsados.push("RIR_DESFASE_GLOBAL");
+    }
+  }
 
   return {
     tipo: "subir",
     carga,
     repeticiones: prescripcion.repeticiones,
-    motivo,
-    parametrosUsados: [
-      "REPS_SOBRANTES_PARA_SUBIR",
-      "INCREMENTO_PCT_MIN",
-      "INCREMENTO_PCT_MAX",
-    ],
+    motivo: motivoBase + motivoRir,
+    parametrosUsados,
   };
 }
 
@@ -213,12 +262,25 @@ export function sugerirAdaptacion(
       };
     }
 
+    const meta = opciones?.meta ?? parametros.META_POR_DEFECTO;
+    const usaRir =
+      parametros.USAR_RIR_COMO_SENAL &&
+      (meta === "HIPERTROFIA" || meta === "DEFINICION");
+    const tendencia = usaRir
+      ? tendenciaRir(sesiones, parametros)
+      : { nivel: null, promedio: null };
+
+    let pct = pctPorSobra(sobra, parametros);
+    if (tendencia.nivel === "alto") pct = parametros.INCREMENTO_PCT_MAX;
+    if (tendencia.nivel === "bajo") pct = parametros.INCREMENTO_PCT_MIN;
+
     return subirPorPorcentaje(
       ultima,
       prescripcion,
       paso,
-      pctPorSobra(sobra, parametros),
-      parametros
+      pct,
+      parametros,
+      tendencia
     );
   }
 

@@ -98,7 +98,9 @@ sesiones, leído únicamente en la última serie del ejercicio (`RIR_SERIE_DE_LE
 
 El RIR **MUST** limitarse a **desplazar el porcentaje** de la subida dentro de
 `[INCREMENTO_PCT_MIN, INCREMENTO_PCT_MAX]`: RIR **bajo sostenido** → extremo bajo; RIR **alto sostenido** →
-extremo alto. El RIR **MUST NOT** anular una subida (convertirla en `mantener`) ni dispararla por sí solo.
+extremo alto. La tendencia **MUST** exigir al menos `RIR_MIN_LECTURAS` sesiones con RIR y clasificarse con
+`RIR_TENDENCIA_BAJA`/`RIR_TENDENCIA_ALTA` (cortes de ingeniería, no de la evidencia). El RIR **MUST NOT**
+anular una subida (convertirla en `mantener`) ni dispararla por sí solo.
 
 #### Scenario: Tendencia de RIR alto desplaza al extremo alto
 
@@ -307,6 +309,9 @@ su fuente en `research.md`, **MUST NOT** ser una constante derivada de la eviden
 | `USAR_RIR_COMO_SENAL` | true | ingeniería (Hickmott respalda viabilidad, no la elección) | bool |
 | `DESCARGA_FACTOR_CARGA` | 0.9 | heredado de D-59, sin respaldo en `research.md` | factor |
 | `DESCARGA_FALLOS_CONSECUTIVOS` | 3 | heredado de D-59 (hoy `FALLOS_PARA_DESCARGAR`) | entero |
+| `RIR_TENDENCIA_ALTA` | 3 | ingeniería (Halperin 2022/Robinson 2024 dan dirección, no el corte) | RIR |
+| `RIR_TENDENCIA_BAJA` | 1 | ingeniería (Halperin 2022/Robinson 2024 dan dirección, no el corte) | RIR |
+| `RIR_MIN_LECTURAS` | 2 | ingeniería (nunca una sola sesión) | sesiones |
 | `META_POR_DEFECTO` | solo ACSM (null) | proposal §S2 | enum/null |
 | `NIVEL_POR_DEFECTO` | `BASICO` | proposal §S2 | enum |
 
