@@ -395,7 +395,7 @@ grupo es un commit separado); la suma final de S1 + S2 no es un commit y no se c
 |---|---|---|---|---|
 | T-059a · caracterización | S1 | C1 | Hecha | `npm test -- progresion-adaptacion --runInBand`: 8 tests verdes contra el D-59 actual |
 | T-059b · parámetros | S1 | C1 | Hecha | 12 tests verdes; `tsc` limpio; `lint` 0 errores (96 warnings preexistentes) |
-| T-059c · motor ACSM/grilla/descarga | S1 | C2 | Pendiente | — |
+| T-059c · motor ACSM/grilla/descarga | S1 | C2 | Hecha | `npm test -- progresion-adaptacion --runInBand`: 27 tests verdes; `tsc` limpio; `lint` 0 errores |
 | T-059d · RIR | S1 | C3 | Pendiente | — |
 | T-059e · mutaciones + puerta S1 | S1 | C3 | Pendiente | — |
 | T-059f · lectura ampliada | S2 | C4 | Pendiente | — |

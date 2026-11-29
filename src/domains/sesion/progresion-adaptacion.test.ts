@@ -4,6 +4,7 @@
  */
 import { sugerirProximaCarga } from "./progresion-ejercicio";
 import type { SesionHistorica } from "./historial-ejercicio";
+import { sugerirAdaptacion, type SesionParaAdaptacion } from "./progresion-adaptacion";
 import {
   CONSUMIDORES_PARAMETROS,
   FUENTES_PARAMETROS,
@@ -121,5 +122,133 @@ describe("contrato de parámetros del motor", () => {
     const fuente = FUENTES_PARAMETROS.find((f) => f.parametro === "DESCARGA_FALLOS_CONSECUTIVOS");
     expect(fuente?.etiqueta).toBe("heredado");
     expect(CONSUMIDORES_PARAMETROS.DESCARGA_FALLOS_CONSECUTIVOS.length).toBeGreaterThan(0);
+  });
+});
+
+function sesionMotor(carga: number, reps: number[], rir: number | null = 2): SesionParaAdaptacion {
+  return {
+    carga,
+    cumplida:
+      reps.length >= PRESCRIPCION.series && reps.every((r) => r >= PRESCRIPCION.repeticiones),
+    repeticionesRealizadas: reps,
+    rirUltimaSerie: rir,
+  };
+}
+
+const motorExacto = (carga: number) => sesionMotor(carga, [8, 8, 8]);
+const motorSobra = (carga: number, sobra: number) =>
+  sesionMotor(carga, [8 + sobra, 8 + sobra, 8 + sobra]);
+const motorFalla = (carga: number) => sesionMotor(carga, [8, 8, 6]);
+
+describe("motor de adaptación: ACSM, grilla y descarga", () => {
+  it("sin historial devuelve primera sin inventar carga", () => {
+    expect(sugerirAdaptacion([], PRESCRIPCION, 2.5)).toMatchObject({
+      tipo: "primera",
+      carga: null,
+      repeticiones: 8,
+    });
+  });
+
+  it("cumplir exactamente sube un paso y conserva el motivo de D-59", () => {
+    const sugerencia = sugerirAdaptacion([motorExacto(40)], PRESCRIPCION, 2.5);
+    expect(sugerencia).toMatchObject({ tipo: "subir", carga: 42.5, repeticiones: 8 });
+    expect(sugerencia.motivo).toContain("Hiciste todas las repeticiones la última vez: +2,5 kg.");
+  });
+
+  it("1 repetición de sobra aplica 2 % con piso de un paso: 100 kg → 102,5 kg", () => {
+    const sugerencia = sugerirAdaptacion([motorSobra(100, 1)], PRESCRIPCION, 2.5);
+    expect(sugerencia).toMatchObject({ tipo: "subir", carga: 102.5 });
+    expect(sugerencia.motivo).toContain("Te sobraron 1 repeticiones");
+    expect(sugerencia.motivo).toContain("+2,5 kg");
+  });
+
+  it("2 repeticiones de sobra aplican 6 %: 100 kg → 105 kg", () => {
+    const sugerencia = sugerirAdaptacion([motorSobra(100, 2)], PRESCRIPCION, 2.5);
+    expect(sugerencia).toMatchObject({ tipo: "subir", carga: 105 });
+    expect(sugerencia.motivo).toContain("Te sobraron 2 repeticiones");
+    expect(sugerencia.motivo).toContain("+5 kg");
+  });
+
+  it("3 o más repeticiones de sobra se topan en 10 %: 100 kg → 110 kg", () => {
+    const sugerencia = sugerirAdaptacion([motorSobra(100, 3)], PRESCRIPCION, 2.5);
+    expect(sugerencia).toMatchObject({ tipo: "subir", carga: 110 });
+    expect(sugerencia.motivo).toContain("Te sobraron 3 repeticiones");
+    expect(sugerencia.motivo).toContain("+10 kg");
+  });
+
+  it("20 kg con paso 2,5 y 1 sobra declara el piso de un paso", () => {
+    const sugerencia = sugerirAdaptacion([motorSobra(20, 1)], PRESCRIPCION, 2.5);
+    expect(sugerencia).toMatchObject({ tipo: "subir", carga: 22.5 });
+    expect(sugerencia.motivo).toContain("Te sobró una repetición");
+    expect(sugerencia.motivo).toContain("aunque pase del 10 %");
+  });
+
+  it("50 kg con 3+ sobras usa la grilla: k = 2 → 55 kg", () => {
+    expect(sugerirAdaptacion([motorSobra(50, 3)], PRESCRIPCION, 2.5).carga).toBe(55);
+  });
+
+  it("no cumplir mantiene la misma carga", () => {
+    const sugerencia = sugerirAdaptacion([motorFalla(40)], PRESCRIPCION, 2.5);
+    expect(sugerencia).toMatchObject({ tipo: "mantener", carga: 40 });
+    expect(sugerencia.motivo).toContain("2 intentos más");
+  });
+
+  it("la base por cumplimiento se puede apagar", () => {
+    expect(
+      sugerirAdaptacion([motorExacto(40)], PRESCRIPCION, 2.5, {
+        parametros: { SUBIR_PASO_POR_CUMPLIMIENTO: false },
+      })
+    ).toMatchObject({ tipo: "mantener", carga: 40 });
+  });
+
+  it("dos fallos no descargan; tres sí", () => {
+    expect(
+      sugerirAdaptacion([motorFalla(40), motorFalla(40)], PRESCRIPCION, 2.5)
+    ).toMatchObject({ tipo: "mantener", carga: 40 });
+    expect(
+      sugerirAdaptacion([motorFalla(40), motorFalla(40), motorFalla(40)], PRESCRIPCION, 2.5)
+    ).toMatchObject({ tipo: "descargar", carga: 35 });
+  });
+
+  it("un acierto corta la racha y vuelve a subir", () => {
+    expect(
+      sugerirAdaptacion([motorFalla(40), motorFalla(40), motorExacto(40)], PRESCRIPCION, 2.5)
+    ).toMatchObject({ tipo: "subir", carga: 42.5 });
+  });
+
+  it("cambiar el factor de descarga cambia la carga sugerida", () => {
+    const sugerencia = sugerirAdaptacion(
+      [motorFalla(40), motorFalla(40), motorFalla(40)],
+      PRESCRIPCION,
+      2.5,
+      { parametros: { DESCARGA_FACTOR_CARGA: 0.8 } }
+    );
+    expect(sugerencia.carga).toBe(32.5);
+  });
+
+  it("bajar el umbral de fallos a 2 descarga con dos fallos", () => {
+    const sugerencia = sugerirAdaptacion(
+      [motorFalla(40), motorFalla(40)],
+      PRESCRIPCION,
+      2.5,
+      { parametros: { DESCARGA_FALLOS_CONSECUTIVOS: 2 } }
+    );
+    expect(sugerencia.tipo).toBe("descargar");
+  });
+
+  it("la descarga redondea a múltiplos absolutos del paso", () => {
+    const sugerencia = sugerirAdaptacion(
+      [motorFalla(42), motorFalla(42), motorFalla(42)],
+      PRESCRIPCION,
+      2.5
+    );
+    expect(sugerencia.carga).toBe(37.5);
+  });
+
+  it("es determinista con entradas idénticas", () => {
+    const sesiones = [motorFalla(40), motorFalla(40), motorExacto(40)];
+    expect(sugerirAdaptacion(sesiones, PRESCRIPCION, 2.5)).toEqual(
+      sugerirAdaptacion(sesiones, PRESCRIPCION, 2.5)
+    );
   });
 });
