@@ -17,16 +17,21 @@
  * Si la rutina cambió (series o repeticiones), las sesiones anteriores al cambio se hicieron contra
  * otro plan: no se juzgan, para no descargar por un fallo que ya no es un fallo (`planDesde`).
  *
- * Qué se sugiere (progresión lineal):
- * - todas las series aciertan -> sube el incremento;
- * - algún fallo -> misma carga otra vez;
- * - `FALLOS_PARA_DESCARGAR` sesiones seguidas con fallos a la misma carga -> baja 10 %.
+ * La decisión de subir, mantener o descargar vive en `sugerirAdaptacion` (S1). Este archivo conserva la
+ * lectura de sesión, el filtro `planDesde` y el contrato `Sugerencia { tipo, carga, motivo }` que consumen la
+ * pantalla, el resumen y el Home.
  */
-import { numeroLegible, cargaPrecargada } from "./historial-ejercicio";
+import { cargaPrecargada } from "./historial-ejercicio";
 import type { SesionHistorica, UltimaVez } from "./historial-ejercicio";
+import { sugerirAdaptacion } from "./progresion-adaptacion";
+import type { OpcionesAdaptacion } from "./progresion-adaptacion";
 
-export const FALLOS_PARA_DESCARGAR = 3;
-export const FACTOR_DESCARGA = 0.9;
+export {
+  FALLOS_PARA_DESCARGAR,
+  FACTOR_DESCARGA,
+  cargaDescargada,
+  rachaDeFallos,
+} from "./progresion-adaptacion";
 
 /** Lo que la rutina le pide al socio en un ejercicio (`EjercicioEnRutina`). */
 export interface PrescripcionEjercicio {
@@ -55,8 +60,6 @@ export interface Sugerencia {
   /** Por qué se sugiere eso, listo para mostrar. */
   motivo: string;
 }
-
-const redondear2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * Lee una sesión pasada contra lo que la rutina pide.
@@ -87,31 +90,6 @@ export function leerSesion(
 }
 
 /**
- * Sesiones seguidas con fallos, contando desde la más reciente (`sesiones` va de la más antigua a
- * la más reciente). Se corta con un acierto o con un cambio de carga: los fallos de antes de una
- * descarga eran de otra carga y no deben pesar sobre la nueva.
- */
-export function rachaDeFallos(
-  sesiones: ReadonlyArray<Pick<SesionLeida, "carga" | "cumplida">>
-): number {
-  let racha = 0;
-  for (let i = sesiones.length - 1; i >= 0; i--) {
-    if (sesiones[i].cumplida) break;
-    if (i < sesiones.length - 1 && sesiones[i].carga !== sesiones[i + 1].carga) break;
-    racha++;
-  }
-  return racha;
-}
-
-/** 10 % menos, en una carga que se pueda armar con el incremento; siempre menor que la actual. */
-function cargaDescargada(carga: number, incremento: number): number | null {
-  const paso = incremento > 0 ? incremento : 2.5;
-  const objetivo = redondear2(Math.round((carga * FACTOR_DESCARGA) / paso) * paso);
-  const menor = objetivo >= carga ? redondear2(carga - paso) : objetivo;
-  return menor >= paso ? menor : null;
-}
-
-/**
  * La carga que corresponde probar en la próxima sesión, con el motivo.
  * `sesiones` va de la más antigua a la más reciente. `planDesde` es cuándo se tocó por última vez
  * el ejercicio en la rutina (`EjercicioEnRutina.updatedAt`): lo anterior es de otro plan.
@@ -120,7 +98,8 @@ export function sugerirProximaCarga(
   todas: SesionHistorica[],
   prescripcion: PrescripcionEjercicio,
   incrementoKg: number,
-  planDesde?: Date | null
+  planDesde?: Date | null,
+  opciones?: OpcionesAdaptacion
 ): Sugerencia {
   const sesiones = planDesde
     ? todas.filter((s) => s.fecha.getTime() >= planDesde.getTime())
@@ -145,46 +124,11 @@ export function sugerirProximaCarga(
   }
 
   const leidas = sesiones.map((s) => leerSesion(s, prescripcion));
-  const ultima = leidas[leidas.length - 1];
-
-  if (ultima.carga <= 0) {
-    return {
-      tipo: "mantener",
-      carga: null,
-      motivo: "No hay una carga registrada la última vez, así que no hay un peso para sugerir.",
-    };
-  }
-
-  if (ultima.cumplida) {
-    return {
-      tipo: "subir",
-      carga: redondear2(ultima.carga + incrementoKg),
-      motivo: `Hiciste todas las repeticiones la última vez: +${numeroLegible(incrementoKg)} kg.`,
-    };
-  }
-
-  const racha = rachaDeFallos(leidas);
-  if (racha >= FALLOS_PARA_DESCARGAR) {
-    const baja = cargaDescargada(ultima.carga, incrementoKg);
-    if (baja === null) {
-      return {
-        tipo: "mantener",
-        carga: ultima.carga,
-        motivo: "Ya estás en la carga más baja posible: mismo peso otra vez.",
-      };
-    }
-    return {
-      tipo: "descargar",
-      carga: baja,
-      motivo: `${racha} sesiones seguidas sin llegar a las repeticiones: bajá a ${numeroLegible(baja)} kg y volvé a subir.`,
-    };
-  }
-
-  const faltan = FALLOS_PARA_DESCARGAR - racha;
+  const adaptacion = sugerirAdaptacion(leidas, prescripcion, incrementoKg, opciones);
   return {
-    tipo: "mantener",
-    carga: ultima.carga,
-    motivo: `No llegaste a todas las repeticiones la última vez: mismo peso otra vez. Con ${faltan} ${faltan === 1 ? "intento" : "intentos"} más sin lograrlo, se baja el peso.`,
+    tipo: adaptacion.tipo,
+    carga: adaptacion.carga,
+    motivo: adaptacion.motivo,
   };
 }
 

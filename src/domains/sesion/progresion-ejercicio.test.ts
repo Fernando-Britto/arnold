@@ -422,3 +422,75 @@ describe("leerSesion expone repeticiones por serie y RIR de la última serie", (
   });
 });
 
+describe("sugerirProximaCarga delega en el motor de adaptación", () => {
+  function conRir(carga: number, repeticiones: number[], rir: number | null): SesionHistorica {
+    dia += 1;
+    return {
+      fecha: new Date(Date.UTC(2026, 8, dia, 15)),
+      series: repeticiones.map((r) => ({ carga, repeticiones: r, rir })),
+    };
+  }
+
+  it("una repetición de sobra produce una subida porcentual, no un +2,5 fijo", () => {
+    const sugerencia = sugerirProximaCarga([conRir(100, [9, 9, 9], 2)], PRESCRIPCION, 2.5);
+
+    expect(sugerencia).toMatchObject({ tipo: "subir", carga: 102.5 });
+  });
+
+  it("dos repeticiones de sobra producen 6 %: 100 kg → 105 kg", () => {
+    const sugerencia = sugerirProximaCarga([conRir(100, [10, 10, 10], 2)], PRESCRIPCION, 2.5);
+
+    expect(sugerencia).toMatchObject({ tipo: "subir", carga: 105 });
+  });
+
+  it("quien registra exactamente lo prescrito sigue subiendo un paso", () => {
+    const sugerencia = sugerirProximaCarga([conRir(40, [8, 8, 8], 2)], PRESCRIPCION, 2.5);
+
+    expect(sugerencia).toMatchObject({ tipo: "subir", carga: 42.5 });
+  });
+
+  it("conserva el contrato { tipo, carga, motivo }", () => {
+    const sugerencia = sugerirProximaCarga([conRir(40, [8, 8, 8], 2)], PRESCRIPCION, 2.5);
+
+    expect(Object.keys(sugerencia).sort()).toEqual(["carga", "motivo", "tipo"]);
+  });
+
+  it("conserva el texto del motivo del cumplimiento exacto", () => {
+    const sugerencia = sugerirProximaCarga([conRir(40, [8, 8, 8], 2)], PRESCRIPCION, 2.5);
+
+    expect(sugerencia.motivo).toContain(
+      "Hiciste todas las repeticiones la última vez: +2,5 kg."
+    );
+  });
+
+  it("usa el texto de sobra y el del piso de un paso", () => {
+    const sobra = sugerirProximaCarga([conRir(100, [10, 10, 10], 2)], PRESCRIPCION, 2.5);
+    expect(sobra.motivo).toContain("Te sobraron 2 repeticiones");
+
+    const piso = sugerirProximaCarga([conRir(20, [9, 9, 9], 2)], PRESCRIPCION, 2.5);
+    expect(piso.carga).toBe(22.5);
+    expect(piso.motivo).toContain("Te sobró una repetición");
+    expect(piso.motivo).toContain("aunque pase del 10 %");
+  });
+
+  it("con meta nula el RIR no cambia la decisión", () => {
+    const sesiones = [1, 2, 3].map(() => conRir(100, [9, 9, 9], 5));
+    const sinMeta = sugerirProximaCarga(sesiones, PRESCRIPCION, 2.5);
+    const conMeta = sugerirProximaCarga(sesiones, PRESCRIPCION, 2.5, null, {
+      meta: "HIPERTROFIA",
+    });
+
+    expect(sinMeta.carga).toBe(102.5);
+    expect(conMeta.carga).toBe(110);
+  });
+
+  it("la descarga reactiva de tres fallos sigue igual", () => {
+    const sesiones = [1, 2, 3].map(() => conRir(40, [8, 8, 6], 2));
+
+    expect(sugerirProximaCarga(sesiones, PRESCRIPCION, 2.5)).toMatchObject({
+      tipo: "descargar",
+      carga: 35,
+    });
+  });
+});
+
